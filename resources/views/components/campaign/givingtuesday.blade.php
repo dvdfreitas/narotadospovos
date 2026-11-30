@@ -22,13 +22,10 @@
                 de Catió: 80 latas de leite de substituição materna, compradas localmente.
             </p>
 
-            <div class="mt-7 flex flex-wrap items-center justify-center gap-5 md:justify-start">
-                <a href="{{ route('campaigns.givingweek') }}"
-                   class="inline-block rounded-full bg-[#5f9d11] px-10 py-4 text-xl font-bold text-white shadow-lg transition hover:-translate-y-0.5 hover:bg-[#6fb015] hover:shadow-xl">
-                    Conhecer a campanha
-                </a>
-                <span class="text-lg font-semibold text-slate-500">Objetivo: 1 600 €</span>
-            </div>
+            <a href="{{ route('campaigns.givingweek') }}"
+               class="mt-7 inline-block rounded-full bg-[#5f9d11] px-10 py-4 text-xl font-bold text-white shadow-lg transition hover:-translate-y-0.5 hover:bg-[#6fb015] hover:shadow-xl">
+                Conhecer a campanha
+            </a>
 
         </div>
     </div>

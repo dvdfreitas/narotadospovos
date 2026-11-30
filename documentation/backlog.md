@@ -125,6 +125,18 @@ Lista directa do que ficou pendente. Actualizar à medida que se resolve.
 
 ## Dívida técnica conhecida
 
+- [ ] **Dois testes antigos falham, por razões próprias e não do código.**
+  `Tests\Feature\ExampleTest` pede `/` e espera 200, mas não corre migrações: a
+  homepage mostra o próximo evento, a consulta à tabela `events` rebenta na base
+  sqlite vazia e a página devolve 500. Ou acrescentar `RefreshDatabase`, ou apagar
+  o teste, que é o do esqueleto do Laravel.
+  `Tests\Feature\PagesResponseTest` chama `Story::factory()` e não existe nenhum
+  `Database\Factories\StoryFactory` no repositório; além disso ainda espera ver
+  "Stories" numa página que passou a ser `/noticias`. O
+  `StoriesAndPartnersPagesTest` já cobre o mesmo terreno — provavelmente este
+  ficheiro devia desaparecer.
+
+
 - [ ] **`ADMIN_EMAILS` errado ou em falta deixa o administrador às escuras.** A lista
   de administradores vem do `.env` (`config/app.php`, `admin_emails`; Gate `admin`
   no `AppServiceProvider`). Se faltar, tiver uma gralha, ou a conta não tiver o
