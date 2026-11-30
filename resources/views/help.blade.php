@@ -8,8 +8,10 @@
 
                 <x-campaign.carousel/>
 
-        <a href="/stories/campanha-recolha-2026" class="block mt-6">
-            <img src="/stories/2026/04/contentor.jpeg" alt="Campanha de Recolha de Bens para Catió" class="w-full rounded-xl hover:opacity-90 transition-opacity">
+        <a href="{{ route('campaigns.givingweek') }}" class="mt-6 block">
+            <img src="{{ asset('posters/campaign/2026/giving_tuesday.jpeg') }}"
+                 alt="Dar Leite, Dar Futuro — GivingWeek 2026"
+                 class="w-full rounded-xl transition-opacity hover:opacity-90">
         </a>
 
         @if (session('language') === 'pt')

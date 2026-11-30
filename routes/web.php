@@ -68,6 +68,12 @@ Route::get('/historias', function () {
 //     ->name('cards.christmas');
 
 
+// GivingWeek 2026 — "Dar Leite, Dar Futuro", Banco de Leite de Catió.
+Route::get('/givingtuesday', function () {
+    return view('campaigns.givingweek26');
+})->name('campaigns.givingweek');
+
+
 // Política de privacidade — cobre os donativos, o Bazar Solidário e as campanhas.
 Volt::route('/privacidade', 'privacy-policy')
     ->name('privacy');

@@ -3,6 +3,7 @@
     {{--<x-irs/>--}}
     {{--<x-campaign.irs />--}}
     <x-next-event />
+    <x-campaign.givingtuesday />
     <x-hero />
     <x-motto />
     <x-welcome.about />

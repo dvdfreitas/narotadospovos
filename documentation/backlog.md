@@ -93,6 +93,36 @@ Lista directa do que ficou pendente. Actualizar à medida que se resolve.
 - [x] ~~Confirmar o valor mínimo por transação~~ — 0,50 € passou (2026-10-19).
 - [ ] Guardar cópia do `storage/logs/laravel.log` antes de `migrate:fresh` — é a prova de que a REST v2 funciona.
 
+## Campanha GivingWeek 2026 (`/givingtuesday`)
+
+- [ ] **`og:image` com endereço absoluto.** O `layouts/guest.blade.php` escreve
+  `<meta property="og:image" content="@yield('social_image')">`, e todas as páginas
+  passam um caminho relativo (`/posters/...`). O Facebook exige endereço absoluto:
+  quem faz a recolha é um servidor deles, que não sabe de que domínio veio o caminho.
+  Afecta todas as páginas que definem `social_image`, não só esta — as histórias
+  todas partilham sem imagem. Correcção no layout, com `url()` à volta do `yield`.
+
+- [ ] **Imagem de partilha em 1200×630.** O cartaz é 1080×1350, ao alto. As
+  pré-visualizações são ao comprido, por isso fica cortado em cima e em baixo.
+  Vale uma versão própria para partilha.
+
+- [ ] **Limpar os recortes sem uso:** `public/images/campanhas/2026/dar-leite-hero.jpg`
+  (a banda da fotografia) e `givingtuesday.png` (o logótipo), do desenho anterior da
+  página. O `mbway.png` e o `ser-solidario.png` continuam a ser usados.
+
+- [ ] **Logótipo oficial do GivingTuesday.** O que está é um recorte do cartaz,
+  268×108 px. O kit da marca deles tem SVG. Substituir o ficheiro chega, o código
+  não muda.
+
+- [ ] **Fotografia do grupo sem o título gravado.** Permitia pôr o "Dar Leite, Dar
+  Futuro" em HTML, que acompanha o tamanho do ecrã, em vez de encolher com a imagem.
+
+- [ ] **Barra de progresso do angariado.** Hoje a página mostra só a meta de 1 600 €.
+  Implica contar os donativos confirmados da campanha.
+
+- [ ] **Decidir se entra no menu.** Hoje é acessível por link directo e pelo cartaz
+  da página "Como ajudar".
+
 ## Dívida técnica conhecida
 
 - [ ] **`ADMIN_EMAILS` errado ou em falta deixa o administrador às escuras.** A lista

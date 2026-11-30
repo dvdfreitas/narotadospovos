@@ -15,7 +15,9 @@
         <link href="https://fonts.bunny.net/css?family=figtree:300,400,500,600,700,800,900&display=swap" rel="stylesheet" />
 
         <meta property="og:title" content="@yield('social_description')">
-        <meta property="og:image" content="@yield('social_image')">
+        @hasSection('social_image')
+            <meta property="og:image" content="{{ url($__env->yieldContent('social_image')) }}">
+        @endif
 
         <!-- Retirar -->
         <link href="https://cdn.jsdelivr.net/npm/flowbite@2.5.2/dist/flowbite.min.css" rel="stylesheet" />
