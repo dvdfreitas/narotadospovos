@@ -54,6 +54,7 @@ class Payment extends Model
         'provider_message',
         'provider_payload',
         'expires_at',
+        'last_checked_at',
         'confirmed_at',
     ];
 
@@ -66,6 +67,7 @@ class Payment extends Model
         'amount'           => 'decimal:2',
         'provider_payload' => 'array',
         'expires_at'       => 'datetime',
+        'last_checked_at'  => 'datetime',
         'confirmed_at'     => 'datetime',
     ];
 
@@ -174,6 +176,7 @@ class Payment extends Model
     public function markAsRejected(): void
     {
         $this->update(['status' => self::STATUS_REJECTED]);
+        $this->settlePayable();
     }
 
     /**
@@ -186,6 +189,7 @@ class Payment extends Model
     public function markAsExpired(): void
     {
         $this->update(['status' => self::STATUS_EXPIRED]);
+        $this->settlePayable();
     }
 
     /**
@@ -198,6 +202,7 @@ class Payment extends Model
     public function markAsFailed(): void
     {
         $this->update(['status' => self::STATUS_FAILED]);
+        $this->settlePayable();
     }
 
     /**
@@ -211,5 +216,43 @@ class Payment extends Model
     public function markAsUnknown(): void
     {
         $this->update(['status' => self::STATUS_UNKNOWN]);
+    }
+
+    /**
+     * Fecha a encomenda quando já não há por onde ela ser paga.
+     *
+     * Vive aqui, e não no CheckMbWayPayment, porque o markAsFailed chega por
+     * outro caminho — o StartMbWayPayment, que é cego ao tipo que está a
+     * pagar de propósito. Posto nos markAs…, nenhum desfecho sem dinheiro
+     * deixa a encomenda a dizer que ainda está à espera.
+     *
+     * Um só estado, expired, para os três desfechos: a encomenda responde a
+     * uma única pergunta — isto ainda pode ser pago? O porquê de cada um está
+     * no pagamento, e duplicá-lo aqui garantia que um dia divergiam.
+     *
+     * A condição é "nenhum pagamento desta encomenda pode ainda vir a ser
+     * pago", e não "este falhou": hoje cada encomenda tem um pagamento, mas o
+     * morphMany prevê várias tentativas, e assim a regra continua certa se o
+     * retry passar a reutilizar a encomenda.
+     *
+     * O unknown conta como podendo ainda ser pago, porque pode — é o estado
+     * que não afirma nada. Uma encomenda com um pagamento nesse estado fica
+     * pendente, que é a verdade.
+     */
+    private function settlePayable(): void
+    {
+        $order = $this->payable;
+
+        if (! $order instanceof Order || $order->status !== Order::STATUS_PENDING) {
+            return;
+        }
+
+        $podeAindaSerPaga = $order->payments()
+            ->whereNotIn('status', self::FINAL_STATUSES)
+            ->exists();
+
+        if (! $podeAindaSerPaga) {
+            $order->update(['status' => Order::STATUS_EXPIRED]);
+        }
     }
 }

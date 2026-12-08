@@ -21,6 +21,7 @@ class DatabaseSeeder extends Seeder
             CategorySeeder::class,
             StorySeeder::class,
             PartnerSeeder::class,
+            SchoolSeeder::class,
             PersonSeeder::class,
             ProductSeeder::class,
             NeedSeeder::class,

@@ -1,7 +1,15 @@
 <x-mail::message>
-# Obrigado, {{ $order->buyer_name }}
+# Donativo recebido!
 
-Recebemos o seu contributo e já está confirmado.
+Olá {{ $order->buyer_name }},
+
+Muito obrigado por apoiar a Na Rota dos Povos através do Bazar Solidário!
+
+A sua contribuição ajuda-nos a cuidar das nossas crianças e a garantir
+alimentos, higiene e bens essenciais.
+
+Agradecemos a sua generosidade e confiança e, acima de tudo, por fazer a
+diferença na vida das nossas crianças.
 
 <x-mail::table>
 | Produto | Qt. | Valor |
@@ -24,8 +32,7 @@ falar connosco.
 O recibo será emitido com o contribuinte {{ $order->tax_number }}.
 @endif
 
-Com os nossos agradecimentos,<br>
-{{ config('app.name') }}
+A equipa {{ config('app.name') }}
 
 <x-mail::subcopy>
 Recebeu esta mensagem porque fez um contributo no Bazar Solidário.

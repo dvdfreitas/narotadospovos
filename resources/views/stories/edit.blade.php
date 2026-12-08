@@ -49,6 +49,19 @@
                             <x-input-error for="subtitle" />
                         </div>
                     </fieldset>
+                    <fieldset class="space-y-2">
+                        <x-label>Página da notícia (opcional)</x-label>
+                        <div>
+                            <x-input class="w-full" name="url" id="url" value="{{ old('url', $story->url) }}" placeholder="2026/04/contentor" />
+                            <x-input-error for="url" />
+                        </div>
+                        <p class="text-sm leading-6 text-gray-600">
+                            Deixe vazio para o site montar a página com o texto escrito aqui.
+                            Preencha só quando a notícia tem uma página própria em
+                            <code>resources/views/stories</code> (<code>2026/04/contentor</code>),
+                            ou quando leva a outra página do site (<code>/campanha</code>).
+                        </p>
+                    </fieldset>
                     <div class="flex flex-col space-y-6 md:flex md:flex-row md:space-y-0 
                         md:space-x-6 transition-all duration-75 ease-in-out">
                         <fieldset class="w-full space-y-2 md:w-1/2">

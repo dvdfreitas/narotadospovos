@@ -46,7 +46,7 @@ it('marca a encomenda como paga quando o pagamento entra', function () {
         ->and($order->paid_at)->not->toBeNull();
 });
 
-it('deixa a encomenda pendente quando o pagamento é recusado', function () {
+it('fecha a encomenda quando o pagamento é recusado', function () {
     Http::fake(['api.ifthenpay.com/*' => Http::response(['Status' => '020', 'Message' => 'Declined'])]);
 
     $order = encomendaPublica(['status' => Order::STATUS_PENDING, 'paid_at' => null]);
@@ -57,7 +57,13 @@ it('deixa a encomenda pendente quando o pagamento é recusado', function () {
 
     (new CheckMbWayPayment(new MbWayClient('UWP-TESTE')))->check($payment);
 
-    expect($order->refresh()->status)->toBe(Order::STATUS_PENDING);
+    // Expirada, e não pendente: já não há por onde ser paga. Em pendente
+    // ficava no painel misturada com as que aguardam o telemóvel.
+    expect($order->refresh()->status)->toBe(Order::STATUS_EXPIRED)
+        ->and($order->paid_at)->toBeNull();
+
+    // E o que conta nesta lista, em qualquer dos casos: não entra nela.
+    Volt::test('shop.contributions')->assertDontSee('Maria Silva');
 });
 
 it('mostra só o primeiro e o último nome', function () {
@@ -141,4 +147,76 @@ it('nunca envia o email nem o telemóvel ao browser', function () {
         ->assertSee('Maria Silva')
         ->assertDontSee('maria@exemplo.pt')
         ->assertDontSee('935566333');
+});
+
+/**
+ * A encomenda responde a uma pergunta: isto ainda pode ser pago?
+ *
+ * Os três desfechos sem dinheiro fecham-na, e cada um chega por um caminho
+ * diferente — o expirado e o recusado pela consulta de estado, o falhado pelo
+ * arranque do pagamento, que nem sabe que existem encomendas. É por isso que
+ * a regra vive no Payment e não no CheckMbWayPayment.
+ */
+it('fecha a encomenda em qualquer desfecho sem dinheiro', function (string $metodo) {
+    $order = encomendaPublica(['status' => Order::STATUS_PENDING, 'paid_at' => null]);
+
+    $payment = $order->payments()->create([
+        'reference' => 'T' . fake()->unique()->numberBetween(1, 99999),
+        'method' => 'mbway', 'amount' => '25.00',
+        'status' => Payment::STATUS_REQUESTED,
+    ]);
+
+    $payment->{$metodo}();
+
+    expect($order->refresh()->status)->toBe(Order::STATUS_EXPIRED)
+        ->and($order->paid_at)->toBeNull();
+})->with(['markAsExpired', 'markAsRejected', 'markAsFailed']);
+
+it('deixa a encomenda pendente enquanto um pagamento ainda pode entrar', function () {
+    $order = encomendaPublica(['status' => Order::STATUS_PENDING, 'paid_at' => null]);
+
+    $primeiro = $order->payments()->create([
+        'reference' => 'TA1', 'method' => 'mbway', 'amount' => '25.00',
+        'status' => Payment::STATUS_REQUESTED,
+    ]);
+
+    // Uma segunda tentativa sobre a mesma encomenda. O morphMany prevê-as,
+    // e a primeira a expirar não pode fechar a encomenda por baixo dela.
+    $order->payments()->create([
+        'reference' => 'TA2', 'method' => 'mbway', 'amount' => '25.00',
+        'status' => Payment::STATUS_REQUESTED,
+    ]);
+
+    $primeiro->markAsExpired();
+
+    expect($order->refresh()->status)->toBe(Order::STATUS_PENDING);
+});
+
+it('não fecha a encomenda quando não se sabe se foi pago', function () {
+    $order = encomendaPublica(['status' => Order::STATUS_PENDING, 'paid_at' => null]);
+
+    $payment = $order->payments()->create([
+        'reference' => 'TU1', 'method' => 'mbway', 'amount' => '25.00',
+        'status' => Payment::STATUS_REQUESTED,
+    ]);
+
+    // unknown é o estado que não afirma nada: o dinheiro pode ter entrado.
+    $payment->markAsUnknown();
+
+    expect($order->refresh()->status)->toBe(Order::STATUS_PENDING);
+});
+
+it('não desfaz uma encomenda já paga', function () {
+    $order = encomendaPublica();
+
+    $expirado = $order->payments()->create([
+        'reference' => 'TP1', 'method' => 'mbway', 'amount' => '25.00',
+        'status' => Payment::STATUS_REQUESTED,
+    ]);
+
+    // Uma tentativa anterior a expirar depois de outra ter pago não pode
+    // tirar a encomenda da lista pública.
+    $expirado->markAsExpired();
+
+    expect($order->refresh()->status)->toBe(Order::STATUS_PAID);
 });

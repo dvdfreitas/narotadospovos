@@ -13,16 +13,15 @@ class SchoolSeeder extends Seeder
      */
     public function run(): void
     {
-        School::create([
-            'name' => 'Escola Sembé Djessi',
-            'location' => 'Catió',
-            'country' => 'Guiné-Bissau'
-        ]);
+        // O nome identifica a escola: correr outra vez actualiza, não duplica.
+        School::updateOrCreate(
+            ['name' => 'Escola Sembé Djessi'],
+            ['location' => 'Catió', 'country' => 'Guiné-Bissau'],
+        );
 
-        School::create([
-            'name' => 'Liceu Regional Areolino Cruz',
-            'location' => 'Catió',
-            'country' => 'Guiné-Bissau'
-        ]);
+        School::updateOrCreate(
+            ['name' => 'Liceu Regional Areolino Cruz'],
+            ['location' => 'Catió', 'country' => 'Guiné-Bissau'],
+        );
     }
 }

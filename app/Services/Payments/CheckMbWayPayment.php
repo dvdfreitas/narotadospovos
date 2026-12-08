@@ -28,9 +28,11 @@ class CheckMbWayPayment
 
     /**
      * Sem try/catch de propósito: se a ifthenpay não responder, a
-     * MbWayUnavailableException sobe para quem chamou. O ecrã de espera
-     * ignora e pergunta daqui a pouco, o job tenta no ciclo seguinte, e o
-     * controlador da notificação devolve erro — já guardou o corpo cru.
+     * MbWayUnavailableException sobe para quem chamou, e cada um decide o que
+     * fazer com ela. O mbway:check-pending avisa e tenta no ciclo seguinte; o
+     * controlador da notificação regista e responde 200, porque já guardou o
+     * corpo cru e a notificação não se repete.
+     * O ecrã de espera deixa-se estar e pergunta no poll seguinte.
      * Apanhá-la aqui obrigava os três ao mesmo comportamento.
      */
     public function check(Payment $payment): Payment
@@ -44,9 +46,17 @@ class CheckMbWayPayment
 
         $status = $this->client->checkStatus($payment->provider_request_id);
 
+        // O last_checked_at diz quando eles nos responderam pela última vez.
+        // Gravado aqui, e não no comando, porque quem consulta é este método —
+        // venha a chamada do ecrã, da notificação ou do mbway:check-pending.
+        //
+        // O now() muda sempre, e por isso a escrita acontece sempre. Era essa
+        // a falha do updated_at: com a mesma resposta de volta, o Eloquent não
+        // escrevia nada e o timestamp ficava parado.
         $payment->update([
             'provider_status'  => $status->status,
             'provider_message' => $status->message,
+            'last_checked_at'  => now(),
         ]);
 
         // Sem default a adivinhar: um código desconhecido deixa o pagamento

@@ -31,6 +31,20 @@ return new class extends Migration
             $table->json('provider_payload')->nullable();
 
             $table->timestamp('expires_at')->nullable();
+
+            // Quando a ifthenpay nos respondeu pela última vez sobre este
+            // pagamento. Serve ao mbway:check-pending para espaçar as
+            // consultas de um pagamento que nunca se resolve.
+            //
+            // Coluna própria e não o updated_at: o check() grava sempre o
+            // mesmo provider_status, o Eloquent não escreve quando o valor
+            // não muda, e o updated_at ficava parado — no caso encravado,
+            // que é o único em que isto conta.
+            //
+            // Nulo quer dizer que nunca foi consultado, e isso é diferente
+            // de ter sido consultado há muito tempo.
+            $table->timestamp('last_checked_at')->nullable();
+
             $table->timestamp('confirmed_at')->nullable();
             $table->timestamps();
 

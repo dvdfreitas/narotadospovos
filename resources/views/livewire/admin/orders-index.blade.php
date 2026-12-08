@@ -144,16 +144,33 @@ new #[Layout('layouts.app')] class extends Component {
         default                 => [$status, 'bg-gray-50 text-gray-600 ring-gray-500/10'],
     };
 
-    $paymentLabel = fn (?string $status) => match ($status) {
-        Payment::STATUS_PENDING   => 'Por enviar',
-        Payment::STATUS_REQUESTED => 'À espera do cliente',
-        Payment::STATUS_UNKNOWN   => 'Sem resposta da ifthenpay',
-        Payment::STATUS_PAID      => 'Pago',
-        Payment::STATUS_REJECTED  => 'Recusado',
-        Payment::STATUS_EXPIRED   => 'Expirou',
-        Payment::STATUS_FAILED    => 'Não criado',
-        null                      => 'Sem tentativas',
-        default                   => $status,
+    /**
+     * O requested tem duas leituras muito diferentes, e o estado gravado é o
+     * mesmo nas duas: enquanto os 4 minutos não passam, o cliente está mesmo
+     * a decidir; passados, já não há ninguém a decidir e a ifthenpay ainda
+     * não nos disse como acabou.
+     *
+     * Chamar "À espera do cliente" ao segundo caso fazia um pagamento
+     * encalhado há semanas parecer-se com um que está a decorrer agora.
+     * Só a etiqueta muda: o estado gravado continua requested, porque a
+     * verdade sobre o pagamento também não mudou.
+     */
+    $paymentLabel = function (?Payment $payment) {
+        if ($payment?->status === Payment::STATUS_REQUESTED && $payment->expires_at?->isPast()) {
+            return 'Sem resposta da ifthenpay';
+        }
+
+        return match ($payment?->status) {
+            Payment::STATUS_PENDING   => 'Por enviar',
+            Payment::STATUS_REQUESTED => 'À espera do cliente',
+            Payment::STATUS_UNKNOWN   => 'Sem resposta da ifthenpay',
+            Payment::STATUS_PAID      => 'Pago',
+            Payment::STATUS_REJECTED  => 'Recusado',
+            Payment::STATUS_EXPIRED   => 'Expirou',
+            Payment::STATUS_FAILED    => 'Não criado',
+            null                      => 'Sem tentativas',
+            default                   => $payment->status,
+        };
     };
 
     $money = fn ($value) => number_format($value, 2, ',', ' ') . ' €';
@@ -188,7 +205,11 @@ new #[Layout('layouts.app')] class extends Component {
             {{-- Toolbar --}}
             <div class="border-b border-gray-100 px-6 py-4 flex flex-col lg:flex-row justify-between lg:items-center gap-4">
                 <div class="flex flex-wrap gap-2" role="group" aria-label="Filtrar por estado">
-                    @foreach (['' => 'Todas', Order::STATUS_PAID => 'Pagas', Order::STATUS_PENDING => 'Por pagar'] as $value => $label)
+                    {{-- "Expiradas" passou a ter conteúdo: um pagamento que
+                         acaba sem dinheiro fecha a encomenda. Antes ficavam
+                         todas em "Por pagar", misturadas com as que estão
+                         mesmo a aguardar o telemóvel. --}}
+                    @foreach (['' => 'Todas', Order::STATUS_PAID => 'Pagas', Order::STATUS_PENDING => 'Por pagar', Order::STATUS_EXPIRED => 'Expiradas'] as $value => $label)
                         <button type="button" wire:click="$set('status', '{{ $value }}')"
                             aria-pressed="{{ $status === $value ? 'true' : 'false' }}"
                             @class([
@@ -257,7 +278,7 @@ new #[Layout('layouts.app')] class extends Component {
                                 <td class="px-6 py-4">
                                     <span class="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium ring-1 ring-inset {{ $badgeClass }}">{{ $badgeLabel }}</span>
                                     @if ($order->status !== Order::STATUS_PAID)
-                                        <div class="mt-1 text-xs text-gray-500">{{ $paymentLabel($order->payments->first()?->status) }}</div>
+                                        <div class="mt-1 text-xs text-gray-500">{{ $paymentLabel($order->payments->first()) }}</div>
                                     @endif
                                 </td>
                                 <td class="px-6 py-4 text-right">
@@ -352,7 +373,7 @@ new #[Layout('layouts.app')] class extends Component {
                                         'font-medium',
                                         'text-emerald-700' => $payment->status === Payment::STATUS_PAID,
                                         'text-gray-600' => $payment->status !== Payment::STATUS_PAID,
-                                    ])>{{ $paymentLabel($payment->status) }}</span>
+                                    ])>{{ $paymentLabel($payment) }}</span>
                                 </div>
                                 <div class="mt-1 text-xs text-gray-500">
                                     Pedido a {{ $payment->created_at->format('d/m/Y H:i') }}

@@ -127,6 +127,26 @@ it('mantém o RequestId que já tinha em vez do que vem no corpo', function () {
     Http::assertSent(fn ($request) => str_contains($request->url(), 'REQ-NOSSO'));
 });
 
+/**
+ * Receber a notificação e conseguir confirmar o estado são duas coisas.
+ *
+ * A notificação chegou, a assinatura era válida e o corpo cru ficou gravado:
+ * a nossa parte correu bem, e é isso que o 200 diz. Responder com erro
+ * pedir-lhes-ia que repetissem uma notificação que eles enviam uma só vez.
+ * Quem resolve o estado é o mbway:check-pending.
+ */
+it('responde 200 quando a ifthenpay não responde à consulta de estado', function () {
+    Http::fake([STATUS_API => fn () => throw new \Illuminate\Http\Client\ConnectionException('timeout')]);
+
+    $payment = pagamentoAEspera();
+
+    notificar($payment, 'REQ123', assinar($payment, 'REQ123'))->assertOk();
+
+    // O corpo cru ficou, e o pagamento espera pelo ciclo seguinte.
+    expect($payment->fresh()->provider_payload)->toHaveKey('Status', '000');
+    expect($payment->fresh()->status)->toBe(Payment::STATUS_REQUESTED);
+});
+
 it('guarda o corpo cru da notificação', function () {
     Http::fake([STATUS_API => Http::response(['Status' => '000'])]);
 

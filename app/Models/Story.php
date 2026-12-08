@@ -12,7 +12,8 @@ class Story extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['user_id', 'title', 'subtitle', 'summary', 'slug', 'image', 'date', 'is_featured'];
+    // Pela ordem das colunas da tabela.
+    protected $fillable = ['title', 'subtitle', 'summary', 'slug', 'image', 'date', 'visible', 'is_featured', 'url'];
 
     // A date fica sem cast de propósito: o formulário de edição escreve-a
     // tal como está num <input type="date">, que só aceita Y-m-d.
@@ -20,11 +21,6 @@ class Story extends Model
         'visible'     => 'boolean',
         'is_featured' => 'boolean',
     ];
-
-    public function user()
-    {
-        return $this->belongsTo(User::class);
-    }
 
     public function categories()
     {
@@ -44,9 +40,17 @@ class Story extends Model
      * Para onde a história leva. O url guarda o caminho da notícia em
      * resources/views/stories (2025/01/revista_mut), ou um caminho absoluto
      * do site quando a notícia é outra página (/campanha).
+     *
+     * Sem url vai para a página genérica, que desenha a notícia a partir da
+     * base de dados: é o caso de quem a escreveu pelo formulário, que não
+     * tem como criar um ficheiro Blade.
      */
     public function link(): string
     {
+        if (blank($this->url)) {
+            return route('stories.show', $this);
+        }
+
         return Str::startsWith($this->url, '/') ? $this->url : '/noticias/' . $this->url;
     }
 

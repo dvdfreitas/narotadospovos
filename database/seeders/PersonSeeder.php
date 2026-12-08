@@ -9,169 +9,178 @@ use Illuminate\Database\Seeder;
 class PersonSeeder extends Seeder
 {
     /**
+     * O username identifica a pessoa, e é único na tabela: correr o seeder
+     * outra vez actualiza o que mudou em vez de rebentar na chave.
+     */
+    private function pessoa(array $dados): void
+    {
+        Person::updateOrCreate(['username' => $dados['username']], $dados);
+    }
+
+    /**
      * Run the database seeds.
      */
     public function run(): void
     {
-        Person::create([
+        $this->pessoa([
             'name' => 'David Freitas',
             'username' => 'david_freitas',
             'email' => 'dvdfreitas@gmail.com',
             'phone' => '+351935566333'
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Susana Antunes',
             'username' => 'susana_antunes',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Tito Baião',
             'username' => 'tito_baiao',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Fernando Pinheio',
             'username' => 'fernando_pinheiro',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Teresa Pinheiro',
             'username' => 'teresa_pinheiro',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Octávio Coelho',
             'username' => 'octavio_coelho',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Anabela Bandeira',
             'username' => 'anabela_bandeira',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Ivone Vasco',
             'username' => 'ivone_vasco',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Alcina',
             'username' => 'alcina',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Vitor Carvalho',
             'username' => 'vitor_carvalho',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Mário Gouveia',
             'username' => 'mario_gouveia',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Constança Gouveia',
             'username' => 'constanca_gouveia',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Ângelo Esteves',
             'username' => 'angelo_esteves',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Ana Campos',
             'username' => 'ana_campos',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Ana Coelho',
             'username' => 'ana_coelho',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Beatriz Moreira',
             'username' => 'beatriz_moreira',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Daniel Carvalho',
             'username' => 'daniel_carvalho',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Diogo Queirós',
             'username' => 'diogo_queiros',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Inês Pinto',
             'username' => 'ines_pinto',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'José Borges',
             'username' => 'jose_borges',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Luana Carrola',
             'username' => 'luana_carrola',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Luís Silva',
             'username' => 'luis_silva',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Luísa Pinto',
             'username' => 'luisa_pinto',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Mariana Moutinho',
             'username' => 'mariana_moutinho',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Paulo Mendes',
             'username' => 'paulo_mendes',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Pedro Paiva',
             'username' => 'pedro_paiva',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Renato Santos',
             'username' => 'renato_santos',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Rodrigo Faria',
             'username' => 'rodrigo_faria',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Sérgio Fonseca',
             'username' => 'sergio_fonseca',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Zita',
             'username' => 'zita',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Sembé Djessi',
             'username' => 'sembe_djessi',
             'description' => 'Diretor da escola "Sembé Djessi"',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Daniel Paulo Martins',
             'username' => 'daniel_paulo_martins',
             'description' => 'Formador do centro de informática',
@@ -179,7 +188,7 @@ class PersonSeeder extends Seeder
 
         // Estudantes Catió
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Binta Silá',
             'phone' => '+351 930 540 442',
             'username' => 'binta_sila',
@@ -187,7 +196,7 @@ class PersonSeeder extends Seeder
             'description' => 'Em Catió estudava em no Centro educacional São Bento. Em Portugal é estudante de Técnico de cozinha e pastelaria na Escola profissional de agricultura (EPA) Carvalhais',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Dino Nassalú',
             'username' => 'dino_nassalu',
             'phone' => '+351 929 247 751',
@@ -195,7 +204,7 @@ class PersonSeeder extends Seeder
             'description' => 'Escola profissional de agricultura e desenvolvimento rural.',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Hedigar Cá',
             'username' => 'hedigar_ca',
             'birth_date' => '2004-11-11',
@@ -203,7 +212,7 @@ class PersonSeeder extends Seeder
             'description' => 'Na Guiné-Bissau, estudava no Liceu sectorial de Como. Em Portugal, EPA CARVALHAIS. estou a estudar vitivinicultura.',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Sadú Baldé',
             'username' => 'sadu_balde',
             'birth_date' => '2005-02-12',
@@ -211,7 +220,7 @@ class PersonSeeder extends Seeder
             'description' => 'Na Guiné-Bissau, era estudante CANHE NAN TUNGUÊ. Em Portugal, estuda Turismo Ambiental e Rural na E.P.A. (Escola profissional de Agricultura) de Mirandela.  estudante Técnico de Informática de Gestão',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Mariama Siré Djaló',
             'username' => 'mariama_sire_djalo',
             'birth_date' => '2003-09-20',
@@ -219,7 +228,7 @@ class PersonSeeder extends Seeder
             'description' => 'Estudante no curso Técnico de Apoio Familiar e de Apoio à Comunidade no Instituto do emprego e de formação profissional (IEFP) de Mirandela. Perdeu a mãe (Djenabu Culubali) com 15 anos por asma, e o pai (Braima Djaló) com 17 anos.',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Olívio Na Teinha',
             'phone' => '+351 929 247 757',
             'username' => 'olivio_na_teinha',
@@ -227,7 +236,7 @@ class PersonSeeder extends Seeder
             'description' => 'Estuda curso de técnico de apoio familiar e a comunidade no Instituto do Emprego e Formação Profissional (IEFP) de Mirandela',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Roberto Na Sanha',
             'username' => 'roberto_na_sanha',
             'phone' => '+351 930 540 454',
@@ -235,7 +244,7 @@ class PersonSeeder extends Seeder
             'description' => 'Estudante Técnico de Mecatrónica Automóvel',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Tânia Na Massé',
             'username' => 'tania_na_masse',
             'phone' => '+351 920 405 633',
@@ -243,7 +252,7 @@ class PersonSeeder extends Seeder
             'description' => 'Na Guiné-Bissau, estudava no Liceu sectorial de Como. ',
         ]);
 
-        Person::create([
+        $this->pessoa([
             'name' => 'Titina Na Tchiba',
             'username' => 'titina_na_tchiba',
             'phone' => '+351 930 540 488',

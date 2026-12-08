@@ -3,8 +3,19 @@
     @section('social_description', 'Dar Leite, Dar Futuro — #GivingWeek 2026')
     @section('social_image', '/posters/campaign/2026/giving_tuesday.jpeg')
 
+    {{-- A campanha decorreu de 1 a 5 de dezembro; a partir daí a página fica datada. --}}
+    @if (now()->startOfDay()->greaterThan('2026-12-05'))
+        <div class="border-b border-amber-200 bg-amber-50 px-6 py-4">
+            <p class="mx-auto max-w-3xl text-center text-[#0f3a5d]">
+                Esta campanha decorreu de <strong>1 a 5 de dezembro de 2026</strong> e já terminou.
+                O Banco de Leite de Catió continua a precisar de apoio, e os donativos pelos
+                contactos abaixo são sempre bem-vindos.
+            </p>
+        </div>
+    @endif
+
     {{-- O cartaz da campanha --}}
-    <h1 class="sr-only">Dar Leite, Dar Futuro — 1 600 € para o Banco de Leite de Catió</h1>
+    <h1 class="sr-only">Dar Leite, Dar Futuro — GivingWeek 2026, 1 600 € para o Banco de Leite de Catió</h1>
     <img src="{{ asset('posters/campaign/2026/giving_tuesday.jpeg') }}"
          alt="Dar Leite, Dar Futuro — GivingWeek 2026, de 1 a 5 de dezembro. Objetivo: 1600 € para o Banco de Leite de Catió."
          class="mx-auto w-full max-w-3xl px-4 py-8">

@@ -9,7 +9,8 @@ class Category extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['name'];
+    // Pela ordem das colunas da tabela.
+    protected $fillable = ['name', 'description', 'slug'];
 
     public function stories()
     {

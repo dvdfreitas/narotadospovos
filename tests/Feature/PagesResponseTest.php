@@ -3,12 +3,9 @@
 use App\Models\Story;
 
 use function Pest\Laravel\get;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 
-beforeEach(function () {
-    // Apply migrations before each test
-    $this->artisan('migrate');
-});
+// A base de dados vem migrada do RefreshDatabase que o tests/Pest.php
+// aplica a tudo o que está em Feature.
 
 // it('gives back successful response for home page', function() {
 //     get(route('welcome'))->assertOK();    
@@ -16,18 +13,30 @@ beforeEach(function () {
 
 it('gives back successful response for stories page', function() {
 
-    // Test the database (RefreshDatabase)
+    $recente = Story::create([
+        'title'    => 'Chegou o novo poço a Catió',
+        'subtitle' => 'Água potável para 300 famílias',
+        'summary'  => 'O poço ficou pronto em Novembro.',
+        'slug'     => 'novo-poco-catio',
+        'date'     => '2026-03-01',
+        'url'      => '2026/03/novo-poco-catio',
+    ]);
 
+    $antiga = Story::create([
+        'title'   => 'Entrega de material escolar',
+        'summary' => 'Cadernos e lápis para a Casa da Mamé.',
+        'slug'    => 'material-escolar',
+        'date'    => '2025-01-15',
+        'url'     => '2025/01/material-escolar',
+    ]);
 
-    $story1 = Story::factory()->create();    
-    $story2 = Story::factory()->create();    
-
+    // A mais recente abre a página; a outra fica no cartão ao lado, que
+    // mostra título e resumo, mas não o subtítulo.
     get(route('stories.index'))
         ->assertOK()
-        ->assertSeeText('Stories')
-        ->assertSee($story1->title)
-        ->assertSee($story1->subtitle)
-        ->assertSee($story2->title)
-        ->assertSee($story2->subtitle);  
+        ->assertSeeText('Notícias')
+        ->assertSee($recente->title)
+        ->assertSee($recente->subtitle)
+        ->assertSee($antiga->title);
 });
 

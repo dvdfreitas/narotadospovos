@@ -155,7 +155,7 @@ it('envia um email de teste sem gravar nada', function () {
 
     Mail::assertSent(ContributionConfirmed::class, fn ($mail) =>
         $mail->hasTo('bazar@exemplo.pt')
-        && $mail->envelope()->subject === '[Teste] Obrigado pelo seu contributo — EXEMPLO'
+        && $mail->envelope()->subject === '[Teste] Muito obrigado — EXEMPLO'
     );
 
     expect(Order::count())->toBe(0)
@@ -196,5 +196,5 @@ it('pré-visualiza o email só para administradores', function () {
     $this->actingAs(\App\Models\User::factory()->create(['email' => 'admin@exemplo.pt']))
         ->get('/admin/emails/confirmacao')
         ->assertOk()
-        ->assertSee('Obrigado, Maria Silva');
+        ->assertSee('Olá Maria Silva');
 });

@@ -4,6 +4,7 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Order;
 use App\Models\Payment;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Livewire\Volt\Volt;
 
@@ -316,6 +317,177 @@ it('não recomeça quando não se sabe se foi pago', function () {
         ->call('startCheckout', [['variantId' => $cabaz->id, 'quantity' => 2]])
         ->assertNotSet('paymentId', null)
         ->assertNotSet('step', 1);
+});
+
+/**
+ * "Confirme no seu telemóvel. O pedido expira em 4 minutos" era dito para
+ * sempre: passados os 4 minutos já não há nada para confirmar, e o ecrã
+ * continuava a pedi-lo à espera de um desfecho que a ifthenpay não deu.
+ */
+it('o ecrã de espera desiste quando os 4 minutos passam', function () {
+    $cabaz = cabaz('25.00');
+
+    // Um único fake: fakes acumulados resolvem-se pelo primeiro que casa, e
+    // o do arranque abafaria o da consulta.
+    //
+    // A consulta responde um código que não sabemos ler, que é o caso em que
+    // o pagamento fica em requested e nenhum desfecho chega.
+    Http::fake(function (\Illuminate\Http\Client\Request $request) {
+        return str_contains($request->url(), '/mbway/status')
+            ? Http::response(['Status' => '777', 'Message' => 'código que não conhecemos'])
+            : Http::response(['Status' => '000', 'Message' => 'Success', 'RequestId' => 'REQ-P']);
+    });
+
+    $component = Volt::test('shop.index')
+        ->call('startCheckout', [['variantId' => $cabaz->id, 'quantity' => 1]])
+        ->set('buyer_name', 'David Freitas')
+        ->set('buyer_email', 'david@exemplo.pt')
+        ->set('buyer_phone', '935566333')
+        ->set('terms', true)
+        ->call('placeOrder')
+        ->assertSet('step', 2);
+
+    // Dentro dos 4 minutos continua a pedir a confirmação, que é verdade.
+    $this->travel(2)->minutes();
+    Cache::flush();
+
+    $component->call('checkPayment')
+        ->assertSet('step', 2)
+        ->assertSee('Confirme no seu telemóvel');
+
+    // Passados os 4, deixa de o pedir e diz o que sabe: que não sabe.
+    $this->travel(3)->minutes();
+    Cache::flush();
+
+    $component->call('checkPayment')
+        ->assertSet('step', 3)
+        ->assertSee('Estamos a confirmar')
+        ->assertDontSee('Confirme no seu telemóvel')
+        // Sem botão de repetir: continuamos sem saber se foi pago.
+        ->assertDontSee('Tentar de novo');
+
+    // E o pagamento continua onde estava — o ecrã desistiu, não inventou.
+    expect(Payment::first()->status)->toBe(Payment::STATUS_REQUESTED);
+});
+
+/**
+ * O ecrã de espera é o pior sítio para rebentar: a pessoa está com o telemóvel
+ * na mão a aprovar o pagamento. Se a ifthenpay não responder à consulta, o
+ * estado continua a ser o que ela está a ler, e o poll seguinte pergunta
+ * outra vez.
+ */
+it('o ecrã de espera aguenta a ifthenpay em baixo', function () {
+    $cabaz = cabaz('25.00');
+
+    // Um único fake para os dois endereços: o pedido de pagamento corre
+    // sempre bem, e é a consulta de estado que vamos pôr em baixo e levantar.
+    $estadoEmBaixo = true;
+
+    Http::fake(function (\Illuminate\Http\Client\Request $request) use (&$estadoEmBaixo) {
+        if (! str_contains($request->url(), '/mbway/status')) {
+            return Http::response(['Status' => '000', 'Message' => 'Success', 'RequestId' => 'REQ-R']);
+        }
+
+        if ($estadoEmBaixo) {
+            throw new \Illuminate\Http\Client\ConnectionException('timeout');
+        }
+
+        return Http::response(['Status' => '000', 'Message' => 'Success']);
+    });
+
+    $component = Volt::test('shop.index')
+        ->call('startCheckout', [['variantId' => $cabaz->id, 'quantity' => 1]])
+        ->set('buyer_name', 'David Freitas')
+        ->set('buyer_email', 'david@exemplo.pt')
+        ->set('buyer_phone', '935566333')
+        ->set('terms', true)
+        ->call('placeOrder')
+        ->assertSet('step', 2);
+
+    // A consulta falha, e o ecrã fica exactamente onde a pessoa o deixou.
+    $component->call('checkPayment')->assertSet('step', 2);
+
+    expect(Payment::first()->status)->toBe(Payment::STATUS_REQUESTED);
+
+    // Eles voltam, e o poll seguinte resolve. O Cache::flush faz as vezes dos
+    // 10 segundos que o checkPayment exige entre consultas.
+    $estadoEmBaixo = false;
+    Cache::flush();
+
+    $component->call('checkPayment')->assertSet('step', 3);
+
+    expect(Payment::first()->status)->toBe(Payment::STATUS_PAID);
+});
+
+/**
+ * Duas cobranças para a mesma escolha é o pior desfecho possível, e o botão
+ * desactivado pelo wire:loading não o impede: qualquer método público do
+ * Livewire pode ser chamado directamente do browser.
+ */
+it('não volta a cobrar enquanto o pagamento não terminou', function () {
+    $cabaz = cabaz('25.00');
+
+    $component = compraPendente($cabaz);
+
+    $component->call('placeOrder')->assertSet('step', 2);
+
+    expect(Payment::count())->toBe(1);
+    expect(Order::count())->toBe(1);
+
+    // Em unknown também não: o pedido pode existir e ter sido aprovado.
+    Payment::first()->markAsUnknown();
+
+    $component->call('placeOrder')->assertSet('step', 3);
+
+    expect(Payment::count())->toBe(1);
+    expect(Order::count())->toBe(1);
+});
+
+/**
+ * O valor que o ecrã anuncia, tal como a pessoa o lê.
+ *
+ * Lido do texto e não do estado, porque é no texto que o erro aparecia: o
+ * pagamento gravado estava certo e o ecrã mostrava o total do carrinho.
+ */
+function valorAnunciado(string $html, string $frase): ?string
+{
+    $texto = preg_replace('/\s+/u', ' ', strip_tags(html_entity_decode($html)));
+
+    return preg_match('/' . preg_quote($frase, '/') . ' ([\d\s.,]+?) €/u', $texto, $achado)
+        ? $achado[1]
+        : null;
+}
+
+/**
+ * O que o telemóvel pede e o que o ecrã diz têm de ser o mesmo número.
+ *
+ * O carrinho muda sempre que a pessoa mexe nas quantidades; o que foi pedido
+ * à ifthenpay está gravado em payments.amount e não volta a mudar. Enquanto
+ * os ecrãs de espera e de resultado liam o carrinho, fechar o modal, mudar a
+ * quantidade e voltar a clicar em "Comprar seleção" fazia o ecrã anunciar
+ * 100,00 € para uma cobrança de 25,00 €.
+ */
+it('anuncia o valor do pagamento e nunca o do carrinho', function () {
+    $cabaz = cabaz('25.00');
+
+    $component = compraPendente($cabaz);
+
+    // A pessoa fecha o modal, muda a quantidade e volta a clicar em
+    // "Comprar seleção". A compra que já está no telemóvel não se mexe.
+    $component->call('startCheckout', [['variantId' => $cabaz->id, 'quantity' => 4]]);
+
+    expect(Payment::count())->toBe(1);
+    expect(Payment::first()->amount)->toBe('25.00');
+    $component->assertSet('lines.0.quantity', 1);
+
+    // O ecrã de espera diz o que o telemóvel está a pedir.
+    expect(valorAnunciado($component->html(), 'Enviámos um pedido de'))->toBe('25,00');
+
+    // E o de confirmação diz o que foi cobrado.
+    Payment::first()->markAsPaid();
+    $component->call('checkPayment')->assertSet('step', 3);
+
+    expect(valorAnunciado($component->html(), 'O pagamento de'))->toBe('25,00');
 });
 
 it('em modo fake, uma compra com um telemóvel qualquer chega a paga', function () {

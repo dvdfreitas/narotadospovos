@@ -6,6 +6,7 @@ use App\Models\Payment;
 use App\Services\IfThenPay\MbWayUnavailableException;
 use App\Services\Payments\CheckMbWayPayment;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Resolve os pagamentos MB Way cuja notificação não chegou.
@@ -36,6 +37,29 @@ class CheckPendingMbWayPayments extends Command
             // Enquanto os 4 minutos não passam, quem vigia é o ecrã do
             // comprador. Aqui só interessam os que já deviam ter terminado.
             ->where('expires_at', '<', now())
+            // Na primeira hora depois de expirar, a cada passagem: é aí que
+            // o desfecho normal chega. Passada essa hora, uma vez por hora.
+            //
+            // Um pagamento que a ifthenpay nunca resolva ficava aqui a ser
+            // consultado de minuto a minuto para sempre. Espaçar baixa isso
+            // de 1440 consultas por dia para 24, e nada fica parado — no dia
+            // em que eles responderem, sabemo-lo dentro de uma hora.
+            //
+            // Desistir seria mais limpo de ler, mas o estado para onde se
+            // desiste é o unknown, e ninguém consulta os unknown: a
+            // reconciliação ainda não existe. Ver documentation/mbway-plan.md.
+            //
+            // O last_checked_at é escrito pelo check() a cada resposta da
+            // ifthenpay. É coluna própria e não o updated_at porque o
+            // provider_status volta igual de cada vez, o Eloquent não escreve
+            // quando o valor não muda, e o updated_at ficava parado — no
+            // caso encravado, que é o único em que isto conta.
+            //
+            // Nulo quer dizer que nunca foi consultado: esse pergunta-se já.
+            ->where(fn (Builder $q) => $q
+                ->where('expires_at', '>', now()->subHour())
+                ->orWhereNull('last_checked_at')
+                ->orWhere('last_checked_at', '<', now()->subHour()))
             ->get();
 
         foreach ($pending as $payment) {

@@ -62,7 +62,7 @@ class ContributionConfirmed extends Mailable implements ShouldQueue
 
     public function envelope(): Envelope
     {
-        $subject = "Obrigado pelo seu contributo — {$this->order->access_code}";
+        $subject = "Muito obrigado — {$this->order->access_code}";
 
         return new Envelope(
             subject: $this->isTest ? "[Teste] {$subject}" : $subject,

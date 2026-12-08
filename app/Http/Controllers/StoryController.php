@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Category;
 use App\Models\Story;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 
@@ -61,9 +63,19 @@ class StoryController extends Controller
         return view('stories.create', compact('categories'));
     }
 
+    /**
+     * A página genérica da notícia, desenhada a partir da base de dados.
+     * A coluna lateral leva outras notícias recentes — antes tinha texto
+     * de exemplo escrito à mão.
+     */
     public function show(Story $story)
     {
-        return view('stories.show', compact('story'));
+        $others = Story::published()
+            ->whereKeyNot($story->id)
+            ->limit(3)
+            ->get();
+
+        return view('stories.show', compact('story', 'others'));
     }
 
     public function store(Request $request)
@@ -73,23 +85,22 @@ class StoryController extends Controller
             'subtitle'  => ['nullable', 'string', 'max:255'],
             'summary'   => ['required', 'string', 'max:65535'],
             'image'     => [
-                'image', 'mimes:jpeg,png,jpg,gif,svg', 'max:2048',
+                'nullable', 'image', 'mimes:jpeg,png,jpg,gif,svg', 'max:2048',
                 'dimensions:min_width=100,min_height=100,max_width=2000,max_height=2000'
             ],
             'date'      => ['required', 'date', 'date_format:Y-m-d'],
-            'category_id' => ['nullable', 'array'],
-            'categories.*', ['exists:categories,id'],
+            // Caminho de uma vista em resources/views/stories, ou uma página
+            // do site começada por /. Vazio: o site monta a página sozinho.
+            'url'       => ['nullable', 'string', 'max:255'],
+            'category_id'   => ['nullable', 'array'],
+            'category_id.*' => ['exists:categories,id'],
         ]);
 
         if ($request->hasFile('image')) {
-            $image = $request->file('image');
-            $imageName = time() . '.' . $image->getClientOriginalExtension();
-            $image->move(public_path('images'), $imageName);
-            $validatedData['image'] = $imageName;
+            $validatedData['image'] = $this->storeImage($request->file('image'), $validatedData['date']);
         }
 
         $validatedData['slug'] = Str::slug($validatedData['title']);
-        $validatedData['user_id'] = auth()->id();
 
         $story = Story::create($validatedData);
 
@@ -117,31 +128,26 @@ class StoryController extends Controller
                 'dimensions:min_width=100,min_height=100,max_width=2000,max_height=2000'
             ],
             'date' => ['required', 'date', 'date_format:Y-m-d'],
+            'url' => ['nullable', 'string', 'max:255'],
             'category_id' => ['nullable', 'array'],
             'category_id.*' => ['exists:categories,id'],
         ]);
 
         $validatedData['slug'] = Str::slug($validatedData['title']);
-        $validatedData['user_id'] = auth()->id();
-
-        $defaulImage = "default.jpg";
 
         if ($request->hasFile('image')) {
+            $antiga = $story->image;
 
-            $currentImaName = $story->image;
-            $oldImagePath = public_path('images/' . $currentImaName);
+            $validatedData['image'] = $this->storeImage($request->file('image'), $validatedData['date']);
 
-            if ($currentImaName && $currentImaName !== $defaulImage && File::exists(public_path('images/' . $oldImagePath))) {
+            // A antiga só sai depois de a nova estar gravada, e nunca a
+            // default.jpg, que é partilhada por todas as notícias sem imagem.
+            $caminhoAntigo = public_path('stories/' . $antiga);
 
-                File::delete($oldImagePath);
+            if ($antiga && $antiga !== 'default.jpg' && File::exists($caminhoAntigo)) {
+                File::delete($caminhoAntigo);
             }
-
-            $image = $request->file('image');
-            $imageName = time() . '.' . $image->getClientOriginalExtension();
-            $image->move(public_path('images'), $imageName);
-            $validatedData['image'] = $imageName;
         } else {
-
             $validatedData['image'] = $story->image;
         }
 
@@ -157,5 +163,23 @@ class StoryController extends Controller
     {
         $story->delete();
         return redirect('stories/');
+    }
+
+    /**
+     * As imagens das notícias vivem em public/stories, em pastas ano/mês,
+     * e a coluna image guarda o caminho a partir dali — é isso que o
+     * Story::imageUrl() prefixa com /stories/.
+     *
+     * Antes gravava em public/images e guardava só o nome, pelo que a
+     * imagem enviada pelo formulário dava sempre 404.
+     */
+    private function storeImage(UploadedFile $image, string $date): string
+    {
+        $pasta = Carbon::parse($date)->format('Y/m');
+        $nome = time() . '.' . $image->getClientOriginalExtension();
+
+        $image->move(public_path('stories/' . $pasta), $nome);
+
+        return $pasta . '/' . $nome;
     }
 }

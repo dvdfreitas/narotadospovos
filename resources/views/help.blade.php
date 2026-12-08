@@ -8,11 +8,13 @@
 
                 <x-campaign.carousel/>
 
+        {{-- GivingWeek, 1 a 5 de dezembro: ligar outra vez no ano que vem.
         <a href="{{ route('campaigns.givingweek') }}" class="mt-6 block">
             <img src="{{ asset('posters/campaign/2026/giving_tuesday.jpeg') }}"
                  alt="Dar Leite, Dar Futuro — GivingWeek 2026"
                  class="w-full rounded-xl transition-opacity hover:opacity-90">
         </a>
+        --}}
 
         @if (session('language') === 'pt')
             <p>Se der um pouco vai faltar menos.</p>

@@ -3,7 +3,8 @@
     {{--<x-irs/>--}}
     {{--<x-campaign.irs />--}}
     <x-next-event />
-    <x-campaign.givingtuesday />
+    {{-- GivingWeek, 1 a 5 de dezembro: ligar outra vez no ano que vem. --}}
+    {{--<x-campaign.givingtuesday />--}}
     <x-hero />
     <x-motto />
     <x-welcome.about />

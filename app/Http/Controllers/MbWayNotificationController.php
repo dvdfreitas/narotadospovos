@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\Payment;
+use App\Services\IfThenPay\MbWayUnavailableException;
 use App\Services\Payments\CheckMbWayPayment;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Recebe a notificação que a ifthenpay envia quando um pagamento MB Way
@@ -73,7 +75,21 @@ class MbWayNotificationController extends Controller
         // A decisão não vem da notificação. Ela trouxe um Status, que ficou
         // guardado em provider_status e é ignorado para decidir. A verdade vem
         // de uma consulta nossa ao /mbway/status, que ninguém de fora forja.
-        $this->check->check($payment);
+        //
+        // Se for a consulta a falhar, a notificação não tem culpa: recebemo-la,
+        // validámos a assinatura e guardámos o corpo cru. Responder com erro
+        // dir-lhes-ia que a perdemos, e esta notificação não se repete — o 200
+        // é a verdade sobre a nossa parte. Quem resolve o estado é o
+        // mbway:check-pending, no ciclo seguinte.
+        try {
+            $this->check->check($payment);
+        } catch (MbWayUnavailableException $e) {
+            Log::warning('Notificação MB Way recebida sem conseguir confirmar o estado', [
+                'payment_id' => $payment->id,
+                'reference'  => $payment->reference,
+                'erro'       => $e->getMessage(),
+            ]);
+        }
 
         return response('OK');
     }

@@ -4,6 +4,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Payment;
+use App\Services\IfThenPay\MbWayUnavailableException;
 use App\Services\Payments\CheckMbWayPayment;
 use App\Services\Payments\StartMbWayPayment;
 use Illuminate\Support\Facades\Cache;
@@ -82,13 +83,25 @@ $products = computed(function () {
  * não é preciso rejeitá-la, ela não existe para esta pergunta.
  */
 $startCheckout = function (array $selection) {
-    // Abrir o carrinho depois de um pagamento terminado é uma compra nova:
-    // volta ao formulário, com os dados do comprador ainda preenchidos.
+    $emCurso = $this->paymentId ? Payment::find($this->paymentId) : null;
+
+    // Um pagamento que ainda não terminou manda no ecrã: em requested o
+    // telemóvel ainda pode aprovar, e em unknown não sabemos se foi pago.
     //
-    // Só quando terminou. Em requested o telemóvel ainda pode aprovar, e em
-    // unknown não sabemos se foi pago — recomeçar aí convidava a pagar duas
-    // vezes. O ecrã de espera ou o aviso continuam à vista.
-    if ($this->paymentId && Payment::find($this->paymentId)?->isFinal()) {
+    // Repreçar o carrinho aqui mudava o valor mostrado no ecrã de espera sem
+    // mudar o que foi pedido à ifthenpay — a pessoa via um número e o
+    // telemóvel outro. A seleção nova fica guardada no browser e entra na
+    // tentativa seguinte.
+    if ($emCurso && ! $emCurso->isFinal()) {
+        return;
+    }
+
+    // Terminado, ou desaparecido da base de dados: abrir o carrinho é uma
+    // compra nova, e volta ao formulário com os dados ainda preenchidos.
+    //
+    // Também quando a linha não existe: um paymentId a apontar para nada
+    // deixava o ecrã preso num pagamento que ninguém podia resolver.
+    if ($this->paymentId !== null) {
         $this->paymentId = null;
         $this->step = 1;
     }
@@ -136,6 +149,23 @@ $total = computed(fn () => collect($this->lines)->reduce(
  * MbWayClient já com a chave — ver AppServiceProvider::register().
  */
 $placeOrder = function (StartMbWayPayment $payments) {
+    // Um pagamento que ainda não terminou já tem o seu ecrã. Sem isto, uma
+    // segunda chamada — o duplo clique que escapa ao wire:loading, ou o
+    // método chamado directamente do browser — criava uma segunda encomenda
+    // e um segundo pedido MB Way: duas cobranças para a mesma escolha.
+    //
+    // Lido com Payment::find e não pelo computed $this->payment: o computed
+    // fica em cache durante o pedido, e logo abaixo o paymentId muda. O ecrã
+    // de espera leria o valor antigo.
+    $emCurso = $this->paymentId ? Payment::find($this->paymentId) : null;
+
+    if ($emCurso && ! $emCurso->isFinal()) {
+        // Devolve a pessoa ao ecrã que corresponde ao estado real.
+        $this->step = $emCurso->status === Payment::STATUS_REQUESTED ? 2 : 3;
+
+        return;
+    }
+
     // Um código postal escrito à mão chega com espaços à volta do hífen
     // ou sem hífen nenhum. Guarda-se sempre na forma 0000-000.
     $this->postal_code = preg_replace(
@@ -244,8 +274,20 @@ $checkPayment = function () {
     }
 
     if (! $payment->isFinal() && Cache::add("mbway-check-{$payment->id}", true, 10)) {
-        app(CheckMbWayPayment::class)->check($payment);
-        $payment->refresh();
+        // A ifthenpay em baixo não é motivo para rebentar este ecrã: a pessoa
+        // tem o telemóvel na mão a aprovar o pagamento, e o estado continua a
+        // ser exactamente o que ela está a ler — à espera. O poll seguinte
+        // pergunta outra vez, e a notificação ou o mbway:check-pending
+        // resolvem por outro caminho.
+        //
+        // Sem log, ao contrário dos outros dois caminhos: isto repetir-se-ia
+        // de 10 em 10 segundos por pagamento, e eles já registam o mesmo.
+        try {
+            app(CheckMbWayPayment::class)->check($payment);
+            $payment->refresh();
+        } catch (MbWayUnavailableException) {
+            // Fica como está. O ecrã de espera continua à espera.
+        }
     }
 
     if ($payment->isFinal()) {
@@ -256,6 +298,22 @@ $checkPayment = function () {
         if ($payment->status === Payment::STATUS_PAID) {
             $this->dispatch('contribution-paid');
         }
+
+        return;
+    }
+
+    // Passados os 4 minutos já não há nada para confirmar no telemóvel, e
+    // "Confirme no seu telemóvel" passa a ser falso — ficava a dizer isso
+    // para sempre, à espera de um desfecho que a ifthenpay não nos deu.
+    //
+    // O passo 3 cai no aviso do desfecho que não afirma nada, e é esse o
+    // estado real: não sabemos. Sem botão de repetir, porque continuamos sem
+    // saber se foi pago. O poll pára sozinho, por viver dentro do passo 2.
+    //
+    // Quem resolve daqui para a frente é a notificação ou o
+    // mbway:check-pending, e o comprador sabe-o pelo email.
+    if ($payment->expires_at?->isPast()) {
+        $this->step = 3;
     }
 };
 ?>
@@ -265,6 +323,7 @@ $checkPayment = function () {
         clearMessage: '',
         selections: {},
         cartOverflow: '',
+        aAbrir: false,
         get cartLines() {
             return Object.values(this.selections).flat();
         },
@@ -281,16 +340,31 @@ $checkPayment = function () {
         get cartTotal() {
             return this.money(this.cartLines.reduce((sum, line) => sum + this.lineCents(line), 0n));
         },
-        openCart() {
-            if (this.cartUnits === 0) return;
+        async openCart() {
+            if (this.cartUnits === 0 || this.aAbrir) return;
 
             // Repreça no servidor ANTES de mostrar seja o que for. Assim o
             // modal mostra um único total, o da base de dados — e não há dois
             // números para comparar.
-            this.$wire.startCheckout(this.cartLines.map(line => ({
-                variantId: Number(line.id.split(':')[1]),
-                quantity: line.quantity,
-            })));
+            //
+            // Com await, e não sem: sem ele o modal abria primeiro e enchia-se
+            // depois, com um instante a mostrar o botão de pagar a 0,00 € —
+            // ou, na segunda abertura, o total da selecção anterior. O aAbrir
+            // dá a espera a ver no botão, para o clique não parecer perdido.
+            //
+            // Sem aspas duplas em nada que viva aqui dentro: isto é o valor de
+            // um atributo HTML delimitado por aspas duplas, e uma só fecha-o
+            // a meio, despejando o resto do JavaScript na página como texto.
+            this.aAbrir = true;
+
+            try {
+                await this.$wire.startCheckout(this.cartLines.map(line => ({
+                    variantId: Number(line.id.split(':')[1]),
+                    quantity: line.quantity,
+                })));
+            } finally {
+                this.aAbrir = false;
+            }
 
             this.cartOverflow = document.body.style.overflow;
             this.$refs.cart.showModal();
@@ -319,9 +393,11 @@ $checkPayment = function () {
     <div class="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
         <header class="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-stone-200 pb-7 sm:mb-10">
             <div>
-                <h1 class="m-0 text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">Bazar Solidário</h1>
-                <p class="mb-0 mt-3 max-w-xl text-left text-base font-normal leading-relaxed text-slate-600">
-                    Escolha como quer ajudar. Cada compra transforma-se em bens para quem precisa.
+                <h1 class="m-0 text-3xl font-semibold tracking-tight text-stone-900 sm:text-4xl">Bazar Solidário</h1>
+                <p class="mb-0 mt-3 max-w-xl text-left text-base font-normal leading-relaxed text-stone-600">
+                    Escolha como quer ajudar! O seu apoio ajuda-nos a alimentar e a cuidar das nossas
+                    crianças da <a href="{{ route('projects.mame') }}" class="underline decoration-stone-300 underline-offset-4 hover:text-[#006c94]">Casa da Mamé</a>
+                    e do <a href="{{ route('projects.ceet') }}" class="underline decoration-stone-300 underline-offset-4 hover:text-[#006c94]">CEET</a>.
                 </p>
             </div>
         </header>
@@ -338,9 +414,17 @@ $checkPayment = function () {
             <x-shop.purchase-bar class="mb-6" />
         @endif
 
-        <div class="grid auto-rows-fr gap-6 sm:grid-cols-2">
+        {{-- Sem auto-rows-fr: cada linha tem a altura do seu conteúdo, e um
+             produto de uma opção não fica com o vazio de um de duas. --}}
+        <div class="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
             @forelse ($this->products as $product)
                 @php
+                    // A descrição vem em parágrafos separados por linha em branco:
+                    // o primeiro abre o bloco, o último fecha-o com o apelo.
+                    $paragraphs = preg_split('/\n\s*\n/', trim((string) $product->description), -1, PREG_SPLIT_NO_EMPTY);
+                    $tagline = count($paragraphs) > 1 ? array_shift($paragraphs) : null;
+                    $callToAction = count($paragraphs) > 1 ? array_pop($paragraphs) : null;
+
                     $variantOptions = $product->variants->map(fn ($variant) => [
                         'id' => (string) $variant->id,
                         'label' => $variant->label,
@@ -421,48 +505,49 @@ $checkPayment = function () {
                             document.body.style.overflow = 'hidden';
                         }
                     }"
-                    class="flex h-full flex-col overflow-hidden rounded-xl border border-stone-200 bg-white transition-shadow hover:shadow-lg hover:shadow-stone-200/40 motion-reduce:transition-none xl:flex-row"
+                    class="flex h-full flex-col overflow-hidden rounded-xl border border-stone-200 bg-white transition-shadow hover:shadow-lg hover:shadow-stone-200/40 motion-reduce:transition-none"
                 >
-                    <div class="relative aspect-square shrink-0 overflow-hidden bg-[#f5f1ea] xl:aspect-auto xl:w-44 2xl:w-52">
+                    {{--
+                        As fotografias do bazar são quadradas. A moldura segue-as,
+                        e o object-cover aceita outro formato sem partir a grelha.
+                    --}}
+                    <div class="relative aspect-square overflow-hidden bg-[#f5f1ea]">
                         @if ($product->image)
-                            <picture>
-                                @if ($product->image === 'images/products/cabaz-solidario.webp')
-                                    <source media="(min-width: 1280px)" srcset="{{ asset('images/products/cabaz-card.webp') }}" width="768" height="1152">
-                                @endif
-                                <img
-                                    src="{{ asset($product->image) }}"
-                                    alt="Ilustração de {{ $product->name }}"
-                                    width="768"
-                                    height="768"
-                                    loading="{{ $loop->first ? 'eager' : 'lazy' }}"
-                                    decoding="async"
-                                    class="absolute inset-0 h-full w-full object-cover object-center"
-                                >
-                            </picture>
+                            <img
+                                src="{{ asset($product->image) }}"
+                                alt="Fotografia de {{ $product->name }}"
+                                width="1024"
+                                height="1024"
+                                loading="{{ $loop->first ? 'eager' : 'lazy' }}"
+                                decoding="async"
+                                class="absolute inset-0 h-full w-full object-cover object-center"
+                            >
                         @else
                             <div class="absolute inset-0 flex items-center justify-center text-sm text-stone-500">Imagem em breve</div>
                         @endif
                     </div>
 
-                    <div class="flex min-h-[268px] min-w-0 flex-1 flex-col p-5 lg:p-6">
-                        <h2 class="m-0 text-xl font-semibold tracking-tight text-slate-900">{{ $product->name }}</h2>
+                    {{-- O mt-auto do subtotal encosta-o ao fundo do cartão: dentro
+                         de cada linha da grelha, os preços alinham sozinhos. --}}
+                    <div class="flex min-w-0 flex-1 flex-col p-4">
+                        <h2 class="m-0 text-lg font-semibold tracking-tight text-stone-900">{{ $product->name }}</h2>
                         <button
                             type="button"
                             x-on:click="openDetails()"
                             aria-haspopup="dialog"
                             aria-controls="product-details-{{ $product->id }}"
-                            class="mt-1 inline-flex min-h-11 items-center gap-1.5 self-start rounded text-sm text-slate-500 underline decoration-stone-300 underline-offset-4 hover:text-[#006c94] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#006c94]"
+                            class="mt-1 inline-flex min-h-11 items-center gap-1.5 self-start rounded text-sm font-medium text-[#006c94] underline decoration-[#006c94]/30 underline-offset-4 hover:decoration-[#006c94] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#006c94]"
                         >
                             Ver descrição<span class="sr-only"> de {{ $product->name }}</span>
                             <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 14 14 6M6 6h8v8" stroke-linecap="round" stroke-linejoin="round" /></svg>
                         </button>
 
-                        <div class="mt-3 space-y-3">
+                        <div class="mt-2 space-y-2.5 border-t border-stone-100 pt-3">
                             @foreach ($product->variants as $variant)
                                 <div class="flex items-center justify-between gap-3">
                                     <div class="min-w-0">
-                                        <span class="block text-sm font-medium text-slate-800">{{ $variant->label }}</span>
-                                        <span class="mt-0.5 block text-xs tabular-nums text-slate-500">{{ number_format($variant->price, 2, ',', ' ') }} € / un.</span>
+                                        <span class="block text-sm font-semibold text-stone-900">{{ $variant->label }}</span>
+                                        <span class="mt-0.5 block text-sm font-medium tabular-nums text-stone-700">{{ number_format($variant->price, 2, ',', ' ') }} €</span>
                                     </div>
                                     <x-shop.quantity-selector
                                         :id="'quantity-'.$product->id.'-'.$variant->id"
@@ -474,11 +559,9 @@ $checkPayment = function () {
                             @endforeach
                         </div>
 
-                        <div class="mt-auto flex items-center justify-between gap-3 pt-5">
-                            <div>
-                                <span class="mb-1 block text-xs text-slate-500">Subtotal</span>
-                                <span aria-live="polite" aria-atomic="true" x-text="totalPrice" class="whitespace-nowrap text-2xl font-semibold tracking-tight tabular-nums text-slate-900">0,00 €</span>
-                            </div>
+                        <div class="mt-auto flex items-baseline justify-between gap-3 border-t border-stone-100 pt-3">
+                            <span class="text-xs font-medium uppercase tracking-wider text-stone-500">Subtotal</span>
+                            <span aria-live="polite" aria-atomic="true" x-text="totalPrice" class="whitespace-nowrap text-xl font-semibold tracking-tight tabular-nums text-stone-900">0,00 €</span>
                         </div>
                     </div>
 
@@ -488,7 +571,7 @@ $checkPayment = function () {
                         aria-labelledby="product-details-title-{{ $product->id }}"
                         x-on:click.self="$el.close()"
                         x-on:close="document.body.style.overflow = previousOverflow"
-                        class="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border-0 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/50 backdrop:backdrop-blur-sm"
+                        class="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border-0 bg-white p-0 text-stone-900 shadow-2xl backdrop:bg-stone-950/50 backdrop:backdrop-blur-sm"
                     >
                         <div class="p-6 sm:p-8">
                             <div class="flex items-start justify-between gap-4">
@@ -496,28 +579,36 @@ $checkPayment = function () {
                                     <span class="text-xs font-semibold uppercase tracking-widest text-[#006c94]">Sobre este produto</span>
                                     <h2 id="product-details-title-{{ $product->id }}" class="mb-0 mt-2 text-2xl font-semibold tracking-tight">{{ $product->name }}</h2>
                                 </div>
-                                <button type="button" autofocus x-on:click="$refs.details.close()" aria-label="Fechar descrição" class="-mr-2 -mt-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-stone-100 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#006c94]">
+                                <button type="button" autofocus x-on:click="$refs.details.close()" aria-label="Fechar descrição" class="-mr-2 -mt-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-stone-500 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#006c94]">
                                     <svg class="h-5 w-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m5 5 10 10M5 15 15 5" stroke-linecap="round" /></svg>
                                 </button>
                             </div>
 
-                            @if ($product->description)
-                                <p class="mb-0 mt-5 text-left text-base font-normal leading-relaxed text-slate-600">{{ $product->description }}</p>
+                            @if ($tagline)
+                                <p class="mb-0 mt-5 text-left text-lg font-semibold leading-snug text-[#006c94]">{{ $tagline }}</p>
+                            @endif
+
+                            @foreach ($paragraphs as $paragraph)
+                                <p class="mb-0 mt-4 text-left text-base font-normal leading-relaxed text-stone-600">{{ $paragraph }}</p>
+                            @endforeach
+
+                            @if ($callToAction)
+                                <p class="mb-0 mt-5 text-left text-base font-medium leading-relaxed text-stone-800">{{ $callToAction }}</p>
                             @endif
 
                             <fieldset class="mt-6 space-y-3">
-                                <legend class="mb-3 text-sm font-semibold text-slate-800">
+                                <legend class="mb-3 text-sm font-semibold text-stone-800">
                                     {{ $product->variants->count() > 1 ? 'Escolha as quantidades' : 'O que está incluído' }}
                                 </legend>
                                 @foreach ($product->variants as $variant)
                                     <div
                                         class="rounded-xl border p-4 transition-colors motion-reduce:transition-none"
-                                        x-bind:class="quantities[@js((string) $variant->id)] > 0 ? 'border-[#006c94] bg-sky-50/50' : 'border-stone-200 bg-stone-50'"
+                                        x-bind:class="quantities[@js((string) $variant->id)] > 0 ? 'border-[#006c94] bg-[#006c94]/5' : 'border-stone-200 bg-stone-50'"
                                     >
                                         <div class="flex flex-wrap items-center justify-between gap-3">
                                             <div>
-                                                <span class="block text-sm font-semibold text-slate-800">{{ $variant->label }}</span>
-                                                <span class="mt-1 block whitespace-nowrap text-sm tabular-nums text-slate-600">{{ number_format($variant->price, 2, ',', ' ') }} € / un.</span>
+                                                <span class="block text-sm font-semibold text-stone-800">{{ $variant->label }}</span>
+                                                <span class="mt-1 block whitespace-nowrap text-sm tabular-nums text-stone-600">{{ number_format($variant->price, 2, ',', ' ') }} € / un.</span>
                                             </div>
                                             <x-shop.quantity-selector
                                                 :id="'modal-quantity-'.$product->id.'-'.$variant->id"
@@ -527,27 +618,27 @@ $checkPayment = function () {
                                             />
                                         </div>
                                         @if ($variant->description)
-                                            <p class="mb-0 mt-3 text-left text-sm font-normal leading-relaxed text-slate-600">{{ $variant->description }}</p>
+                                            <p class="mb-0 mt-3 text-left text-sm font-normal leading-relaxed text-stone-600">{{ $variant->description }}</p>
                                         @endif
                                     </div>
                                 @endforeach
                             </fieldset>
                             <div class="mt-6 flex flex-wrap items-end justify-between gap-4 border-t border-stone-100 pt-5">
-                                <span class="text-sm text-slate-500" x-text="unitCount + (unitCount === 1 ? ' unidade' : ' unidades')"></span>
+                                <span class="text-sm text-stone-500" x-text="unitCount + (unitCount === 1 ? ' unidade' : ' unidades')"></span>
                                 <div class="text-right">
-                                    <span class="mb-1 block text-xs text-slate-500">Total</span>
-                                    <span aria-live="polite" aria-atomic="true" x-text="totalPrice" class="whitespace-nowrap text-2xl font-semibold tabular-nums text-slate-900">0,00 €</span>
+                                    <span class="mb-1 block text-xs text-stone-500">Total</span>
+                                    <span aria-live="polite" aria-atomic="true" x-text="totalPrice" class="whitespace-nowrap text-2xl font-semibold tabular-nums text-stone-900">0,00 €</span>
                                 </div>
                             </div>
                             <button type="button" x-on:click="$refs.details.close()" class="mt-5 inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-[#006c94] px-4 text-sm font-semibold text-white hover:bg-[#005575] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#006c94]">Confirmar seleção</button>
-                            <p class="mb-0 mt-5 text-left text-xs font-normal text-slate-400">Imagem ilustrativa.</p>
+                            <p class="mb-0 mt-5 text-left text-xs font-normal text-stone-400">Imagem ilustrativa.</p>
                         </div>
                     </dialog>
                 </article>
             @empty
                 <div class="rounded-xl border border-dashed border-stone-300 bg-white px-6 py-12 text-center sm:col-span-2">
-                    <h2 class="m-0 text-lg font-semibold text-slate-900">Ainda não há produtos disponíveis</h2>
-                    <p class="mb-0 mt-2 text-center text-sm font-normal text-slate-600">Volte em breve para descobrir outras formas de ajudar.</p>
+                    <h2 class="m-0 text-lg font-semibold text-stone-900">Ainda não há produtos disponíveis</h2>
+                    <p class="mb-0 mt-2 text-center text-sm font-normal text-stone-600">Volte em breve para descobrir outras formas de ajudar.</p>
                 </div>
             @endforelse
         </div>
@@ -569,11 +660,11 @@ $checkPayment = function () {
                 aria-labelledby="shop-selection-title"
                 x-on:click.self="$el.close()"
                 x-on:close="document.body.style.overflow = cartOverflow"
-                class="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-4xl overflow-y-auto rounded-2xl border-0 bg-white p-6 text-slate-900 shadow-2xl backdrop:bg-slate-950/50 backdrop:backdrop-blur-sm sm:p-8"
+                class="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-4xl overflow-y-auto rounded-2xl border-0 bg-white p-6 text-stone-900 shadow-2xl backdrop:bg-stone-950/50 backdrop:backdrop-blur-sm sm:p-8"
             >
                 <div class="flex items-start justify-between gap-4">
                     <h2 id="shop-selection-title" class="m-0 text-2xl font-semibold tracking-tight">Finalizar contributo</h2>
-                    <button type="button" autofocus x-on:click="$refs.cart.close()" aria-label="Fechar seleção" class="-mr-2 -mt-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#006c94]">
+                    <button type="button" autofocus x-on:click="$refs.cart.close()" aria-label="Fechar seleção" class="-mr-2 -mt-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-stone-500 hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#006c94]">
                         <svg class="h-5 w-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m5 5 10 10M5 15 15 5" stroke-linecap="round" /></svg>
                     </button>
                 </div>
@@ -583,17 +674,17 @@ $checkPayment = function () {
                     {{-- Esquerda: o resumo, com os valores que o servidor
                          repreçou. É o único total no ecrã. --}}
                     <div class="lg:border-r lg:border-stone-100 lg:pr-8">
-                        <h3 class="m-0 text-sm font-semibold text-slate-800">A sua seleção</h3>
+                        <h3 class="m-0 text-sm font-semibold text-stone-800">A sua seleção</h3>
 
                         <ul class="m-0 mt-3 list-none divide-y divide-stone-100 p-0">
                             @foreach ($lines as $line)
                                 <li class="flex items-center justify-between gap-3 py-3">
-                                    <span class="text-sm text-slate-600">
+                                    <span class="text-sm text-stone-600">
                                         {{ $line['quantity'] }} × {{ $line['product_name'] }}
-                                        <span class="block text-xs text-slate-500">{{ $line['variant_label'] }}</span>
+                                        <span class="block text-xs text-stone-500">{{ $line['variant_label'] }}</span>
                                     </span>
                                     <span class="whitespace-nowrap text-sm font-semibold tabular-nums">
-                                        {{ number_format($line['unit_price'] * $line['quantity'], 2, ',', ' ') }} €
+                                        {{ number_format(bcmul($line['unit_price'], (string) $line['quantity'], 2), 2, ',', ' ') }} €
                                     </span>
                                 </li>
                             @endforeach
@@ -617,11 +708,11 @@ $checkPayment = function () {
                     <div>
                         <form wire:submit="placeOrder">
                         <fieldset>
-                            <legend class="mb-3 text-sm font-semibold text-slate-800">Os seus dados</legend>
+                            <legend class="mb-3 text-sm font-semibold text-stone-800">Os seus dados</legend>
 
                             <div class="space-y-4">
                                 <div>
-                                    <label for="buyer_name" class="block text-sm font-medium text-slate-700">Nome</label>
+                                    <label for="buyer_name" class="block text-sm font-medium text-stone-700">Nome</label>
                                     <input id="buyer_name" type="text" wire:model="buyer_name" autocomplete="name"
                                         @error('buyer_name') aria-invalid="true" aria-describedby="buyer_name_erro" @enderror
                                         class="mt-1 block min-h-11 w-full rounded-lg border-stone-300 text-sm focus:border-[#006c94] focus:ring-[#006c94]">
@@ -631,7 +722,7 @@ $checkPayment = function () {
                                 </div>
 
                                 <div>
-                                    <label for="buyer_email" class="block text-sm font-medium text-slate-700">Email</label>
+                                    <label for="buyer_email" class="block text-sm font-medium text-stone-700">Email</label>
                                     <input id="buyer_email" type="email" wire:model="buyer_email" autocomplete="email"
                                         @error('buyer_email') aria-invalid="true" aria-describedby="buyer_email_erro" @enderror
                                         class="mt-1 block min-h-11 w-full rounded-lg border-stone-300 text-sm focus:border-[#006c94] focus:ring-[#006c94]">
@@ -641,15 +732,15 @@ $checkPayment = function () {
                                 </div>
 
                                 <div>
-                                    <label for="buyer_phone" class="block text-sm font-medium text-slate-700">Telemóvel MB Way</label>
+                                    <label for="buyer_phone" class="block text-sm font-medium text-stone-700">Telemóvel MB Way</label>
                                     <div class="mt-1 flex min-h-11 w-full items-stretch overflow-hidden rounded-lg border border-stone-300 focus-within:border-[#006c94] focus-within:ring-1 focus-within:ring-[#006c94]">
-                                        <span class="flex select-none items-center border-r border-stone-300 bg-stone-50 px-3 text-sm font-medium text-slate-500">+351</span>
+                                        <span class="flex select-none items-center border-r border-stone-300 bg-stone-50 px-3 text-sm font-medium text-stone-500">+351</span>
                                         <input id="buyer_phone" type="tel" inputmode="numeric" wire:model="buyer_phone" autocomplete="tel-national"
                                             aria-describedby="buyer_phone_ajuda @error('buyer_phone') buyer_phone_erro @enderror"
                                             @error('buyer_phone') aria-invalid="true" @enderror
                                             class="block w-full border-0 bg-transparent px-3 text-sm focus:ring-0">
                                     </div>
-                                    <p id="buyer_phone_ajuda" class="mb-0 mt-1 text-left text-xs text-slate-500">
+                                    <p id="buyer_phone_ajuda" class="mb-0 mt-1 text-left text-xs text-stone-500">
                                         É para aqui que vai o pedido de pagamento. O MB Way só funciona com
                                         números portugueses: nove dígitos, começado em 91, 92, 93 ou 96.
                                     </p>
@@ -661,12 +752,12 @@ $checkPayment = function () {
                         </fieldset>
 
                         <fieldset class="mt-6">
-                            <legend class="mb-1 text-sm font-semibold text-slate-800">Para o recibo</legend>
-                            <p class="mb-3 mt-0 text-left text-xs text-slate-500">Opcional. Preencha se quiser recibo com os seus dados.</p>
+                            <legend class="mb-1 text-sm font-semibold text-stone-800">Para o recibo</legend>
+                            <p class="mb-3 mt-0 text-left text-xs text-stone-500">Opcional. Preencha se quiser recibo com os seus dados.</p>
 
                             <div class="space-y-4">
                                 <div>
-                                    <label for="tax_number" class="block text-sm font-medium text-slate-700">NIF</label>
+                                    <label for="tax_number" class="block text-sm font-medium text-stone-700">NIF</label>
                                     <input id="tax_number" type="text" inputmode="numeric" wire:model="tax_number"
                                         @error('tax_number') aria-invalid="true" aria-describedby="tax_number_erro" @enderror
                                         class="mt-1 block min-h-11 w-full rounded-lg border-stone-300 text-sm focus:border-[#006c94] focus:ring-[#006c94]">
@@ -676,14 +767,14 @@ $checkPayment = function () {
                                 </div>
 
                                 <div>
-                                    <label for="address_line" class="block text-sm font-medium text-slate-700">Morada</label>
+                                    <label for="address_line" class="block text-sm font-medium text-stone-700">Morada</label>
                                     <input id="address_line" type="text" wire:model="address_line" autocomplete="street-address"
                                         class="mt-1 block min-h-11 w-full rounded-lg border-stone-300 text-sm focus:border-[#006c94] focus:ring-[#006c94]">
                                 </div>
 
                                 <div class="grid grid-cols-2 gap-3">
                                     <div>
-                                        <label for="postal_code" class="block text-sm font-medium text-slate-700">Código postal</label>
+                                        <label for="postal_code" class="block text-sm font-medium text-stone-700">Código postal</label>
                                         <input id="postal_code" type="text" wire:model="postal_code" placeholder="4700-123" autocomplete="postal-code"
                                             @error('postal_code') aria-invalid="true" aria-describedby="postal_code_erro" @enderror
                                             class="mt-1 block min-h-11 w-full rounded-lg border-stone-300 text-sm focus:border-[#006c94] focus:ring-[#006c94]">
@@ -692,7 +783,7 @@ $checkPayment = function () {
                                         @enderror
                                     </div>
                                     <div>
-                                        <label for="city" class="block text-sm font-medium text-slate-700">Localidade</label>
+                                        <label for="city" class="block text-sm font-medium text-stone-700">Localidade</label>
                                         <input id="city" type="text" wire:model="city" autocomplete="address-level2"
                                             class="mt-1 block min-h-11 w-full rounded-lg border-stone-300 text-sm focus:border-[#006c94] focus:ring-[#006c94]">
                                     </div>
@@ -701,13 +792,13 @@ $checkPayment = function () {
                         </fieldset>
 
                         <div class="mt-6 space-y-3 border-t border-stone-100 pt-5">
-                            <label class="flex items-start gap-3 text-sm text-slate-700">
+                            <label class="flex items-start gap-3 text-sm text-stone-700">
                                 <input type="checkbox" wire:model="is_anonymous" class="mt-0.5 h-5 w-5 rounded border-stone-300 text-[#006c94] focus:ring-[#006c94]">
                                 <span>Mostrar o meu nome como anónimo na lista de contributos</span>
                             </label>
 
                             <div>
-                                <label class="flex items-start gap-3 text-sm text-slate-700">
+                                <label class="flex items-start gap-3 text-sm text-stone-700">
                                     <input type="checkbox" wire:model="terms" class="mt-0.5 h-5 w-5 rounded border-stone-300 text-[#006c94] focus:ring-[#006c94]"
                                         @error('terms') aria-invalid="true" aria-describedby="terms_erro" @enderror>
                                     <span>Aceito a <a href="{{ route('privacy') }}" target="_blank" class="underline decoration-stone-300 underline-offset-4 hover:text-[#006c94]">política de privacidade</a></span>
@@ -718,16 +809,15 @@ $checkPayment = function () {
                             </div>
                         </div>
 
-                        <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row">
-                            <button type="button" wire:click="$set('step', 1)"
-                                class="inline-flex min-h-11 flex-1 items-center justify-center rounded-lg border border-stone-200 px-4 text-sm font-semibold hover:bg-stone-50">
-                                Voltar
-                            </button>
-
+                        {{-- Um só botão: quem quer mudar a seleção tem o
+                             "Alterar seleção" na coluna ao lado. Aqui havia um
+                             "Voltar" que fazia $set('step', 1) estando já no
+                             passo 1 — não fazia nada. --}}
+                        <div class="mt-6">
                             {{-- O valor no botão: é a última coisa lida antes
                                  de sair dinheiro da conta. --}}
                             <button type="submit" wire:loading.attr="disabled" wire:target="placeOrder"
-                                class="inline-flex min-h-11 flex-[2] items-center justify-center rounded-lg bg-[#006c94] px-4 text-sm font-semibold text-white hover:bg-[#005575] disabled:cursor-wait disabled:opacity-60">
+                                class="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-[#006c94] px-4 text-sm font-semibold text-white hover:bg-[#005575] disabled:cursor-wait disabled:opacity-60">
                                 <span wire:loading.remove wire:target="placeOrder">
                                     Pagar {{ number_format($this->total, 2, ',', ' ') }} € com MB Way
                                 </span>
@@ -746,25 +836,25 @@ $checkPayment = function () {
                         perguntar para sempre.
                     --}}
                     <div wire:poll.5s="checkPayment" class="py-8 text-center">
-                        <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-sky-50">
+                        <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#006c94]/10">
                             <svg class="h-8 w-8 animate-spin text-[#006c94] motion-reduce:animate-none" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                                 <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2.5" opacity="0.2" />
                                 <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
                             </svg>
                         </div>
 
-                        <h3 class="m-0 mt-5 text-lg font-semibold text-slate-900">Confirme no seu telemóvel</h3>
+                        <h3 class="m-0 mt-5 text-lg font-semibold text-stone-900">Confirme no seu telemóvel</h3>
 
                         {{-- O valor e o número à vista: é aqui que a pessoa
                              se apercebe se escreveu o telemóvel errado, em vez
                              de esperar quatro minutos por nada. --}}
-                        <p class="mx-auto mb-0 mt-3 max-w-sm text-center text-sm font-normal leading-relaxed text-slate-600">
-                            Enviámos um pedido de <strong class="font-semibold text-slate-900">{{ number_format($this->total, 2, ',', ' ') }} €</strong>
-                            para o <strong class="font-semibold text-slate-900">{{ $buyer_phone }}</strong>.
+                        <p class="mx-auto mb-0 mt-3 max-w-sm text-center text-sm font-normal leading-relaxed text-stone-600">
+                            Enviámos um pedido de <strong class="font-semibold text-stone-900">{{ number_format($this->payment?->amount, 2, ',', ' ') }} €</strong>
+                            para o <strong class="font-semibold text-stone-900">{{ $buyer_phone }}</strong>.
                             Abra a aplicação MB Way e confirme.
                         </p>
 
-                        <p role="status" class="mb-0 mt-5 text-center text-xs font-normal text-slate-500">
+                        <p role="status" class="mb-0 mt-5 text-center text-xs font-normal text-stone-500">
                             O pedido expira em 4 minutos. Esta página actualiza-se sozinha.
                         </p>
                     </div>
@@ -777,26 +867,26 @@ $checkPayment = function () {
                             <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50">
                                 <svg class="h-8 w-8 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round" /></svg>
                             </div>
-                            <h3 class="m-0 mt-5 text-lg font-semibold text-slate-900">Obrigado pelo seu contributo</h3>
-                            <p class="mx-auto mb-0 mt-3 max-w-sm text-center text-sm font-normal leading-relaxed text-slate-600">
-                                O pagamento de {{ number_format($this->total, 2, ',', ' ') }} € foi confirmado.
+                            <h3 class="m-0 mt-5 text-lg font-semibold text-stone-900">Obrigado pelo seu contributo</h3>
+                            <p class="mx-auto mb-0 mt-3 max-w-sm text-center text-sm font-normal leading-relaxed text-stone-600">
+                                O pagamento de {{ number_format($this->payment?->amount, 2, ',', ' ') }} € foi confirmado.
                             </p>
                             {{-- Guarde esta referência: é o que identifica o
                                  contributo enquanto não houver email de
                                  confirmação. Ver documentation/backlog.md --}}
-                            <p class="mx-auto mb-0 mt-4 max-w-sm rounded-lg bg-stone-50 px-4 py-3 text-center text-sm font-normal text-slate-600">
+                            <p class="mx-auto mb-0 mt-4 max-w-sm rounded-lg bg-stone-50 px-4 py-3 text-center text-sm font-normal text-stone-600">
                                 Guarde a sua referência:<br>
-                                <strong class="text-base font-semibold tracking-wide text-slate-900">{{ $this->payment?->payable?->access_code }}</strong>
+                                <strong class="text-base font-semibold tracking-wide text-stone-900">{{ $this->payment?->payable?->access_code }}</strong>
                             </p>
 
                         @elseif ($status === \App\Models\Payment::STATUS_EXPIRED)
                             <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-amber-50">
                                 <svg class="h-8 w-8 text-amber-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" stroke-linecap="round" stroke-linejoin="round" /></svg>
                             </div>
-                            <h3 class="m-0 mt-5 text-lg font-semibold text-slate-900">O pedido expirou</h3>
+                            <h3 class="m-0 mt-5 text-lg font-semibold text-stone-900">O pedido expirou</h3>
                             {{-- Expirar não é recusar: ninguém disse que não,
                                  a pessoa só não chegou a tempo. Por isso convida. --}}
-                            <p class="mx-auto mb-0 mt-3 max-w-sm text-center text-sm font-normal leading-relaxed text-slate-600">
+                            <p class="mx-auto mb-0 mt-3 max-w-sm text-center text-sm font-normal leading-relaxed text-stone-600">
                                 Passaram os 4 minutos sem confirmação. Nada foi cobrado.
                             </p>
                             <button type="button" wire:click="retry"
@@ -806,13 +896,13 @@ $checkPayment = function () {
 
                         @elseif ($status === \App\Models\Payment::STATUS_REJECTED)
                             <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-stone-100">
-                                <svg class="h-8 w-8 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m8 8 8 8M16 8l-8 8" stroke-linecap="round" /></svg>
+                                <svg class="h-8 w-8 text-stone-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m8 8 8 8M16 8l-8 8" stroke-linecap="round" /></svg>
                             </div>
-                            <h3 class="m-0 mt-5 text-lg font-semibold text-slate-900">Pagamento recusado</h3>
+                            <h3 class="m-0 mt-5 text-lg font-semibold text-stone-900">Pagamento recusado</h3>
                             {{-- Repetir é seguro porque temos a certeza de que
                                  nada foi cobrado. Pode ter sido um toque errado
                                  na app, ou saldo que entretanto se resolve. --}}
-                            <p class="mx-auto mb-0 mt-3 max-w-sm text-center text-sm font-normal leading-relaxed text-slate-600">
+                            <p class="mx-auto mb-0 mt-3 max-w-sm text-center text-sm font-normal leading-relaxed text-stone-600">
                                 O pagamento não foi autorizado e nada foi cobrado.
                                 Pode tentar de novo.
                             </p>
@@ -823,13 +913,13 @@ $checkPayment = function () {
 
                         @elseif ($status === \App\Models\Payment::STATUS_FAILED)
                             <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-stone-100">
-                                <svg class="h-8 w-8 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 9v4m0 4h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                                <svg class="h-8 w-8 text-stone-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 9v4m0 4h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" stroke-linecap="round" stroke-linejoin="round" /></svg>
                             </div>
-                            <h3 class="m-0 mt-5 text-lg font-semibold text-slate-900">Não foi possível iniciar o pagamento</h3>
+                            <h3 class="m-0 mt-5 text-lg font-semibold text-stone-900">Não foi possível iniciar o pagamento</h3>
                             {{-- Aqui a ifthenpay respondeu e recusou criar:
                                  temos a certeza de que nada foi criado, por
                                  isso repetir é seguro. --}}
-                            <p class="mx-auto mb-0 mt-3 max-w-sm text-center text-sm font-normal leading-relaxed text-slate-600">
+                            <p class="mx-auto mb-0 mt-3 max-w-sm text-center text-sm font-normal leading-relaxed text-stone-600">
                                 O pedido não chegou a ser criado e nada foi cobrado.
                                 Confirme o número de telemóvel e tente de novo.
                             </p>
@@ -843,15 +933,15 @@ $checkPayment = function () {
                                  Nunca dizer que falhou: o pedido pode existir e
                                  ter sido aprovado. Sem botão de repetir —
                                  reenviar criaria uma segunda cobrança. --}}
-                            <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-sky-50">
+                            <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#006c94]/10">
                                 <svg class="h-8 w-8 text-[#006c94]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" stroke-linecap="round" stroke-linejoin="round" /></svg>
                             </div>
-                            <h3 class="m-0 mt-5 text-lg font-semibold text-slate-900">Estamos a confirmar</h3>
-                            <p class="mx-auto mb-0 mt-3 max-w-sm text-center text-sm font-normal leading-relaxed text-slate-600">
+                            <h3 class="m-0 mt-5 text-lg font-semibold text-stone-900">Estamos a confirmar</h3>
+                            <p class="mx-auto mb-0 mt-3 max-w-sm text-center text-sm font-normal leading-relaxed text-stone-600">
                                 Não conseguimos confirmar de imediato. Verifique a aplicação MB Way:
                                 se o pagamento aparecer lá, está tratado e receberá confirmação por email.
                             </p>
-                            <p class="mx-auto mb-0 mt-3 max-w-sm text-center text-xs font-normal text-slate-500">
+                            <p class="mx-auto mb-0 mt-3 max-w-sm text-center text-xs font-normal text-stone-500">
                                 Não repita o pagamento sem falar connosco — poderia ser cobrado duas vezes.
                             </p>
                         @endif

@@ -9,4 +9,7 @@ class School extends Model
 {
     /** @use HasFactory<\Database\Factories\SchoolFactory> */
     use HasFactory;
+
+    // Pela ordem das colunas da tabela.
+    protected $fillable = ['name', 'location', 'country'];
 }
