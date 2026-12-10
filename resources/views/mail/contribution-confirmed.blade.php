@@ -25,8 +25,10 @@ diferença na vida das nossas crianças.
 **Referência:** {{ $order->access_code }}<br>
 **Data:** {{ $payment->confirmed_at?->copy()->tz('Europe/Lisbon')->format('d/m/Y \à\s H:i') }}
 
-Guarde esta referência — é o que identifica o seu contributo se precisar de
-falar connosco.
+{{-- Em vez de pedir que guardem a referência, lembrar que ela já está
+     guardada aqui: este email é o registo, e responder-lhe chega. --}}
+Não precisa de tomar nota: a referência fica aqui, neste email. Se quiser
+falar connosco sobre este contributo, basta responder a esta mensagem.
 
 @if ($order->tax_number)
 O recibo será emitido com o contribuinte {{ $order->tax_number }}.

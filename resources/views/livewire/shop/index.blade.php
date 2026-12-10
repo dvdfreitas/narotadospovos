@@ -394,10 +394,12 @@ $checkPayment = function () {
         <header class="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-stone-200 pb-7 sm:mb-10">
             <div>
                 <h1 class="m-0 text-3xl font-semibold tracking-tight text-stone-900 sm:text-4xl">Bazar Solidário</h1>
-                <p class="mb-0 mt-3 max-w-xl text-left text-base font-normal leading-relaxed text-stone-600">
-                    Escolha como quer ajudar! O seu apoio ajuda-nos a alimentar e a cuidar das nossas
-                    crianças da <a href="{{ route('projects.mame') }}" class="underline decoration-stone-300 underline-offset-4 hover:text-[#006c94]">Casa da Mamé</a>
-                    e do <a href="{{ route('projects.ceet') }}" class="underline decoration-stone-300 underline-offset-4 hover:text-[#006c94]">CEET</a>.
+                <p class="mb-0 mt-3 max-w-2xl text-left text-base font-normal leading-relaxed text-stone-600">
+                    Escolha como quer ajudar! Cada compra contribui para alimentar e cuidar das crianças
+                    acolhidas na <a href="{{ route('projects.mame') }}" class="underline decoration-stone-300 underline-offset-4 hover:text-[#006c94]">Casa da Mamé</a>
+                    e das crianças com deficiência acompanhadas pelo nosso
+                    <a href="{{ route('projects.ceet') }}" class="underline decoration-stone-300 underline-offset-4 hover:text-[#006c94]">Centro de Educação Especial e Terapêutica</a>,
+                    na Guiné-Bissau.
                 </p>
             </div>
         </header>
@@ -871,12 +873,17 @@ $checkPayment = function () {
                             <p class="mx-auto mb-0 mt-3 max-w-sm text-center text-sm font-normal leading-relaxed text-stone-600">
                                 O pagamento de {{ number_format($this->payment?->amount, 2, ',', ' ') }} € foi confirmado.
                             </p>
-                            {{-- Guarde esta referência: é o que identifica o
-                                 contributo enquanto não houver email de
-                                 confirmação. Ver documentation/backlog.md --}}
+                            {{-- A referência é o que identifica o contributo.
+                                 Dizer que também vai por email tira o peso de
+                                 a ter de copiar agora: o email leva-a (ver
+                                 mail/contribution-confirmed.blade.php). --}}
                             <p class="mx-auto mb-0 mt-4 max-w-sm rounded-lg bg-stone-50 px-4 py-3 text-center text-sm font-normal text-stone-600">
-                                Guarde a sua referência:<br>
+                                A sua referência:<br>
                                 <strong class="text-base font-semibold tracking-wide text-stone-900">{{ $this->payment?->payable?->access_code }}</strong>
+                                <span class="mt-2 block text-xs font-normal leading-relaxed text-stone-500">
+                                    Também lha enviámos por email, para
+                                    {{ $this->payment?->payable?->buyer_email }}.
+                                </span>
                             </p>
 
                         @elseif ($status === \App\Models\Payment::STATUS_EXPIRED)

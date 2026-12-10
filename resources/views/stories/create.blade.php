@@ -84,7 +84,7 @@
                             </textarea>
                             <x-input-error for="summary" />
                         </div>
-                        <p class="text-sm leading-6 text-gray-600">Escreva a discrição da notícia a publicar.</p>
+                        <p class="text-sm leading-6 text-gray-600">Escreva a descrição da notícia a publicar.</p>
                     </fieldset>
                 </div>
             </div>
