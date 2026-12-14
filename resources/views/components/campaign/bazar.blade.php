@@ -119,7 +119,7 @@
                 @else
                     <p class="mt-4 text-xl leading-relaxed text-slate-700 2xl:text-2xl">
                         Cabazes de alimentos, de higiene e de limpeza, leite e papas. Escolha o que
-                        quer oferecer e pague por MB Way — cada compra chega às nossas crianças.
+                        quer oferecer e pague por MB Way. Cada compra chega às nossas crianças.
                     </p>
                 @endif
             </div>

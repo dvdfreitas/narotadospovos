@@ -1,8 +1,22 @@
 <nav class="bg-white border-b border-gray-200 dark:bg-gray-900 dark:border-gray-800">
     <div class="max-w-screen-xl flex flex-wrap items-center justify-between mx-auto px-4 py-3">
 
-        <a href="/" class="flex items-center">
+        <a href="/" class="relative flex items-center">
             <img src="/images/novologo.png" class="h-10 w-auto" alt="Logo Na Rota dos Povos" />
+
+            {{-- Enfeite de Natal: uma estrela torta pousada no canto do
+                 logótipo. Não ocupa espaço na barra, que já vai cheia, e
+                 desaparece sozinha no dia de Reis — ver App\Support\Natal. --}}
+            @if (\App\Support\Natal::aDecorrer())
+                <span aria-hidden="true" class="absolute -right-4 -top-2.5">
+                    <svg class="w-6 rotate-12 drop-shadow-sm" viewBox="0 0 32 32" fill="#e8b53f">
+                        <path d="M16 2.5c1.4 4.6 3.1 8.1 6 9.8 3 1.8 5.4 1.9 7.8 2.2-3.4 1.4-6 2.3-7.9 4.6-2 2.3-2.9 5.3-3.6 9.1-1.3-3.9-2.3-6.9-4.6-8.8-2.2-1.8-5-2.4-8.2-3.1 3.5-1 6.2-1.8 8.1-3.8 1.8-2 2.3-5.1 2.4-10Z"/>
+                    </svg>
+                    <svg class="absolute -right-2.5 top-0 w-2.5 -rotate-6" viewBox="0 0 24 24" fill="#91be4a">
+                        <path d="M12 0c1 6.4 4.6 10 11 11-6.4 1-10 4.6-11 11-1-6.4-4.6-10-11-11 6.4-1 10-4.6 11-11Z"/>
+                    </svg>
+                </span>
+            @endif
         </a>
 
         <button data-collapse-toggle="navbar-multi-level" type="button" class="inline-flex items-center p-2 text-gray-900 rounded-md md:hidden hover:bg-gray-50 focus:outline-none transition-colors dark:text-gray-400 dark:hover:bg-gray-800" aria-controls="navbar-multi-level" aria-expanded="false">

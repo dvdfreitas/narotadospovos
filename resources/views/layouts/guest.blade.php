@@ -28,7 +28,9 @@
         <link href="https://cdn.jsdelivr.net/npm/flowbite@2.5.2/dist/flowbite.min.css" rel="stylesheet" />
 
 
-        <!-- Natal -->
+        {{-- Natal. Liga-se a 1 de dezembro e desliga-se sozinho no dia de
+             Reis, a par com o enfeite do menu — ver App\Support\Natal. --}}
+        @if (\App\Support\Natal::aDecorrer())
         <script src="/js/snow.js"></script>
         <style>
             /* Os flocos não apanham cliques, e ganham um contorno ténue para
@@ -43,6 +45,7 @@
             snowStorm.className = 'floco-neve';
             snowStorm.zIndex = 40;
         </script>
+        @endif
 
         <!-- Scripts -->
         @vite(['resources/css/app.css', 'resources/js/app.js'])

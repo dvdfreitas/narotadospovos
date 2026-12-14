@@ -402,7 +402,7 @@ $checkPayment = function () {
         @php
             $socialTitulo = 'Bazar Solidário — Na Rota dos Povos';
             $socialTexto  = 'Cabazes de alimentos, de higiene e de limpeza, leite e papas. '
-                .'Escolha o que quer oferecer e pague por MB Way — cada compra chega às nossas crianças.';
+                .'Escolha o que quer oferecer e pague por MB Way. Cada compra chega às nossas crianças.';
             $socialImagem = asset('images/social/bazar.jpg');
         @endphp
 

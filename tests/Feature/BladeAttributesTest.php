@@ -83,6 +83,6 @@ it('nenhum x-data multi-linha contém aspas duplas', function () {
     expect($blocos)->toBe([
         'components/hero.blade.php:4',
         'livewire/shop/index.blade.php:322',
-        'livewire/shop/index.blade.php:440',
+        'livewire/shop/index.blade.php:477',
     ]);
 });
