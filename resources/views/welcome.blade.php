@@ -5,6 +5,7 @@
     <x-next-event />
     {{-- GivingWeek, 1 a 5 de dezembro: ligar outra vez no ano que vem. --}}
     {{--<x-campaign.givingtuesday />--}}
+    <x-campaign.bazar />
     <x-hero />
     <x-motto />
     <x-welcome.about />

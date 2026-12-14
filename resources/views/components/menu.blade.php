@@ -63,6 +63,14 @@
                     </a>
                 </li>
 
+                <li class="w-full md:w-auto">
+                    <a href="{{ route('shop.index') }}"
+                        class="block py-2 px-4 text-xs tracking-[0.1em] transition-all duration-200
+                        {{ request()->routeIs('shop.index') ? 'text-gray-900 border-b-2 border-nrp-green font-bold' : 'text-gray-900 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800' }}">
+                        {{ session('language') === 'en' ? 'SOLIDARITY BAZAAR' : 'BAZAR SOLIDÁRIO' }}
+                    </a>
+                </li>
+
                 <li class="flex items-center md:ml-4 pt-4 md:pt-0 border-t md:border-t-0 md:border-l border-gray-200 md:pl-4 dark:border-gray-700">
                     <x-language-switch/>
                 </li>

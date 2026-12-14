@@ -82,7 +82,7 @@ Volt::route('/privacidade', 'privacy-policy')
 Route::redirect('/natal/privacidade', '/privacidade', 301);
 
 
-// Bazar Solidário — acessível por link directo, fora do menu.
+// Bazar Solidário — no menu principal e nos cartões do "Como ajudar".
 Volt::route('/bazar-solidario', 'shop.index')
     ->name('shop.index');
 

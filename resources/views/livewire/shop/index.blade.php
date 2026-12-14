@@ -388,6 +388,41 @@ $checkPayment = function () {
 >
     @push('meta')
         <meta name="robots" content="noindex, nofollow">
+
+        {{--
+            O cartão que aparece quando o link é partilhado no WhatsApp, no
+            Facebook, no LinkedIn ou no X.
+
+            Vai por @push e não pelas secções social_* do layout: esta página
+            é um componente Volt e as secções Blade não chegam cá.
+
+            A imagem tem de ser 1200x630 e com endereço absoluto — o asset()
+            trata disso a partir do APP_URL, que em produção é o domínio real.
+        --}}
+        @php
+            $socialTitulo = 'Bazar Solidário — Na Rota dos Povos';
+            $socialTexto  = 'Cabazes de alimentos, de higiene e de limpeza, leite e papas. '
+                .'Escolha o que quer oferecer e pague por MB Way — cada compra chega às nossas crianças.';
+            $socialImagem = asset('images/social/bazar.jpg');
+        @endphp
+
+        <meta name="description" content="{{ $socialTexto }}">
+
+        <meta property="og:type" content="website">
+        <meta property="og:site_name" content="Na Rota dos Povos">
+        <meta property="og:locale" content="pt_PT">
+        <meta property="og:url" content="{{ route('shop.index') }}">
+        <meta property="og:title" content="{{ $socialTitulo }}">
+        <meta property="og:description" content="{{ $socialTexto }}">
+        <meta property="og:image" content="{{ $socialImagem }}">
+        <meta property="og:image:width" content="1200">
+        <meta property="og:image:height" content="630">
+        <meta property="og:image:alt" content="Um cabaz com arroz, massa, leguminosas, conservas e óleo">
+
+        <meta name="twitter:card" content="summary_large_image">
+        <meta name="twitter:title" content="{{ $socialTitulo }}">
+        <meta name="twitter:description" content="{{ $socialTexto }}">
+        <meta name="twitter:image" content="{{ $socialImagem }}">
     @endpush
 
     <div class="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">

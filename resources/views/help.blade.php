@@ -26,7 +26,7 @@
             <p>Join us.</p>
         @endif
 
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 rounded my-6">
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 rounded my-6">
 
 
 
@@ -63,6 +63,18 @@
                         <p class="mx-2 my-3 text-white">Do you have some free hours that you would like to dedicate to "Na Rota dos Povos"?</p>
                     @endif
                 </div>
+
+                <a href="{{ route('shop.index') }}" class="rounded bg-nrp-green px-2">
+                    <div class="text-center">
+                        @if (session('language') === 'pt')
+                            <p class="text-white mt-2 text-3xl  bg-nrp-blue rounded px-2 py-1">Bazar Solidário</p>
+                            <p class="mx-2 my-3 text-white">Cada compra ajuda a alimentar e a cuidar das nossas crianças.</p>
+                        @elseif (session('language') === 'en')
+                            <p class="text-white mt-2 text-3xl  bg-nrp-blue rounded px-2 py-1">Solidarity Bazaar</p>
+                            <p class="mx-2 my-3 text-white">Every purchase helps to feed and care for our children.</p>
+                        @endif
+                    </div>
+                </a>
             </div>
 
             <div class="my-8 mt-16" id="donativo"></div>

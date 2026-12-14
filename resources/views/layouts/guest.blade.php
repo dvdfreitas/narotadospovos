@@ -14,7 +14,12 @@
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="https://fonts.bunny.net/css?family=figtree:300,400,500,600,700,800,900&display=swap" rel="stylesheet" />
 
-        <meta property="og:title" content="@yield('social_description')">
+        {{-- Só quando a página define a secção: um og:title vazio sobrepõe-se
+             ao que a própria página empurre com @push('meta'), e o cartão
+             da partilha sai sem título. --}}
+        @hasSection('social_description')
+            <meta property="og:title" content="@yield('social_description')">
+        @endif
         @hasSection('social_image')
             <meta property="og:image" content="{{ url($__env->yieldContent('social_image')) }}">
         @endif
@@ -24,7 +29,20 @@
 
 
         <!-- Natal -->
-        {{--<script src="/js/snow.js"></script>--}}
+        <script src="/js/snow.js"></script>
+        <style>
+            /* Os flocos não apanham cliques, e ganham um contorno ténue para
+               se verem também sobre as secções brancas. */
+            .floco-neve { pointer-events: none; text-shadow: 0 0 2px rgba(15, 58, 93, .45); }
+        </style>
+        <script>
+            // A página é muito mais alta do que o ecrã. Sem position:fixed o
+            // script posiciona os flocos em percentagem da altura total da
+            // página, e eles caem muito acima da parte visível.
+            snowStorm.usePositionFixed = true;
+            snowStorm.className = 'floco-neve';
+            snowStorm.zIndex = 40;
+        </script>
 
         <!-- Scripts -->
         @vite(['resources/css/app.css', 'resources/js/app.js'])
