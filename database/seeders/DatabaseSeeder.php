@@ -2,11 +2,7 @@
 
 namespace Database\Seeders;
 
-use App\Models\Category;
-use App\Models\Person;
-use App\Models\Story;
 use App\Models\User;
-// use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
@@ -28,6 +24,11 @@ class DatabaseSeeder extends Seeder
             DonationSeeder::class,
             EventSeeder::class,
         ]);
+
+        // As contas de demonstração e as factories pertencem ao desenvolvimento.
+        if (! app()->environment(['local', 'testing'])) {
+            return;
+        }
 
         User::factory()->create([
             'name' => 'David Freitas',

@@ -3,7 +3,6 @@
 namespace Database\Seeders;
 
 use App\Models\Donation;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 class DonationSeeder extends Seeder
@@ -13,6 +12,10 @@ class DonationSeeder extends Seeder
      */
     public function run(): void
     {
+        if (! app()->environment(['local', 'testing'])) {
+            return;
+        }
+
         Donation::factory()->count(50)->create();
     }
 }

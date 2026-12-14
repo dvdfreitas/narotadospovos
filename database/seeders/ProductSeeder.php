@@ -8,16 +8,6 @@ use Illuminate\Database\Seeder;
 class ProductSeeder extends Seeder
 {
     /**
-     * A true, todas as variantes custam um cêntimo, para testar o MB Way
-     * contra a API real sem gastar dinheiro. A false, que é como o bazar
-     * abriu ao público, cobra os preços da lista.
-     *
-     * Mudar isto não chega: os preços só mudam na próxima passagem do
-     * seeder — php artisan db:seed --class=ProductSeeder
-     */
-    private const TEST_PRICES = false;
-
-    /**
      * A descrição guarda os parágrafos do bazar separados por linha em
      * branco: o primeiro é a frase de abertura, o último o apelo final.
      */
@@ -119,7 +109,7 @@ class ProductSeeder extends Seeder
                     ['label' => $label],
                     [
                         'quantity' => $quantity,
-                        'price' => self::TEST_PRICES ? '0.01' : $price,
+                        'price' => $price,
                         'description' => $variantDescription,
                     ],
                 );

@@ -26,6 +26,35 @@ php artisan migrate
 
 Para desenvolver, executa `php artisan serve` e, noutro terminal, `npm run dev`.
 
+# Atualizar os preços do Bazar em produção
+
+Os preços são guardados em `product_variants`. `APP_ENV=production` não
+atualiza esses registos. Depois de publicar a versão atual do código, executa:
+
+```bash
+php artisan config:clear
+php artisan db:seed --class=ProductSeeder --force
+php artisan config:cache
+php artisan route:cache
+php artisan view:clear
+php artisan view:cache
+```
+
+O `ProductSeeder` aplica os preços reais do catálogo e atualiza os produtos e
+variantes existentes sem apagar encomendas. Não uses `migrate:fresh`: apaga
+todas as tabelas. Também não repitas o seeding completo para atualizar preços,
+pois alguns seeders substituem conteúdos existentes.
+
+Se o `optimize` falhar com `laravel-exceptions-renderer::navigation` depois
+de alterar `APP_DEBUG`, executa os comandos de cache acima separadamente,
+mantendo `APP_DEBUG=false`. Se `view:cache` continuar a falhar, executa
+`php artisan view:clear` e recolhe a saída de `php artisan view:cache -vvv`
+para diagnóstico; as views podem ser compiladas ao abrir as páginas.
+
+Os donativos fictícios e as contas de demonstração só são criados com
+`APP_ENV=local` ou `testing`. Em produção, o seeding não precisa de Faker e
+não cria contas de administração; estas devem ser configuradas separadamente.
+
 # Emails do Bazar Solidário e cron
 
 Quando um contributo é confirmado como pago, são colocadas duas mensagens na
