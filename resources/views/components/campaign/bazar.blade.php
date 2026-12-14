@@ -32,11 +32,13 @@
          cores da marca em cantos opostos, e por cima uma trama de losangos a
          um terço da força que já teve. Juntas tiram o chapado ao branco sem
          voltar a pesar. As manchas vão em style e não em classe: a sintaxe
-         de gradientes do Tailwind com vírgulas é frágil. --}}
+         de gradientes do Tailwind com vírgulas é frágil. Pelo Natal
+         junta-se-lhes uma terceira, quente, no canto de cima à direita. --}}
     <div aria-hidden="true" class="pointer-events-none absolute inset-0"
          style="background:
             radial-gradient(70rem 34rem at 8% -25%, rgba(145,190,74,.26), transparent 62%),
-            radial-gradient(62rem 30rem at 96% 125%, rgba(0,131,179,.24), transparent 62%);"></div>
+            radial-gradient(62rem 30rem at 96% 125%, rgba(0,131,179,.24), transparent 62%)@if (\App\Support\Natal::aDecorrer()),
+            radial-gradient(54rem 28rem at 99% -16%, rgba(198,47,42,.13), transparent 60%)@endif;"></div>
 
     <svg aria-hidden="true" class="pointer-events-none absolute inset-0 h-full w-full" fill="none">
         <defs>
@@ -86,9 +88,29 @@
     <div class="relative mx-auto flex w-full max-w-[120rem] flex-col items-center gap-8 px-6 py-12 md:flex-row md:gap-10 md:px-10 md:py-16 lg:gap-14 lg:px-16 2xl:gap-20 2xl:px-28">
 
         <a href="{{ route('shop.index') }}"
-           class="group w-full max-w-sm shrink-0 md:w-1/3 lg:max-w-md 2xl:max-w-lg">
+           class="group relative w-full max-w-sm shrink-0 md:w-1/3 lg:max-w-md 2xl:max-w-lg">
             <img src="{{ asset('images/products/cabaz-alimentar.webp') }}" alt=""
                  class="w-full -rotate-2 rounded-xl shadow-lg transition duration-300 group-hover:rotate-0 motion-reduce:transition-none motion-reduce:group-hover:-rotate-2">
+
+            {{-- Gorro de Pai Natal pousado no canto da fotografia, de banda.
+                 Aparece a 1 de dezembro e sai no dia de Reis, a par com a
+                 estrela do menu e a neve — ver App\Support\Natal. --}}
+            @if (\App\Support\Natal::aDecorrer())
+                <svg aria-hidden="true" viewBox="0 0 182 118" fill="none"
+                     class="absolute -left-4 -top-10 w-28 -rotate-[14deg] drop-shadow-md sm:-left-7 sm:w-32 lg:-left-9 lg:-top-12 lg:w-40">
+                    {{-- Barrete inteiro num traço só: sobe pela esquerda,
+                         passa o cimo e tomba para a direita, até à ponta.
+                         A base vai por baixo do debrum, que a esconde. --}}
+                    <path d="M20 95C18 52 38 14 70 13c42-1 80 26 92 58-14 8-30 18-46 16C100 85 52 98 20 95Z" fill="#cf3a35"/>
+                    {{-- Sombra da dobra, por baixo da queda: o único troço
+                         do avesso que se vê. --}}
+                    <path d="M162 71c-14 8-30 18-46 16 22-6 36-10 46-16Z" fill="#a62622"/>
+                    {{-- Debrum: um traço grosso de pontas redondas. --}}
+                    <path d="M26 92 104 92" stroke="#fdfdfd" stroke-width="30" stroke-linecap="round"/>
+                    {{-- Pompom, a tapar a ponta --}}
+                    <circle cx="161" cy="70" r="16" fill="#fdfdfd"/>
+                </svg>
+            @endif
         </a>
 
         {{-- Texto e botão: lado a lado a partir de xl, para o apelo chegar à
