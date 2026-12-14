@@ -9,12 +9,33 @@
                  desaparece sozinha no dia de Reis — ver App\Support\Natal. --}}
             @if (\App\Support\Natal::aDecorrer())
                 <span aria-hidden="true" class="absolute -right-4 -top-2.5">
-                    <svg class="w-6 rotate-12 drop-shadow-sm" viewBox="0 0 32 32" fill="#e8b53f">
-                        <path d="M16 2.5c1.4 4.6 3.1 8.1 6 9.8 3 1.8 5.4 1.9 7.8 2.2-3.4 1.4-6 2.3-7.9 4.6-2 2.3-2.9 5.3-3.6 9.1-1.3-3.9-2.3-6.9-4.6-8.8-2.2-1.8-5-2.4-8.2-3.1 3.5-1 6.2-1.8 8.1-3.8 1.8-2 2.3-5.1 2.4-10Z"/>
-                    </svg>
-                    <svg class="absolute -right-2.5 top-0 w-2.5 -rotate-6" viewBox="0 0 24 24" fill="#91be4a">
-                        <path d="M12 0c1 6.4 4.6 10 11 11-6.4 1-10 4.6-11 11-1-6.4-4.6-10-11-11 6.4-1 10-4.6 11-11Z"/>
-                    </svg>
+                    {{-- O piscar fica no span e a inclinação no desenho:
+                         postos no mesmo elemento, a animação apagava a
+                         rotação. Quem pediu menos movimento ao sistema vê
+                         a estrela quieta. --}}
+                    <span class="block motion-safe:animate-brilho">
+                        <svg class="w-6 rotate-12 drop-shadow-sm" viewBox="0 0 32 32" fill="#e8b53f">
+                            <path d="M16 2.5c1.4 4.6 3.1 8.1 6 9.8 3 1.8 5.4 1.9 7.8 2.2-3.4 1.4-6 2.3-7.9 4.6-2 2.3-2.9 5.3-3.6 9.1-1.3-3.9-2.3-6.9-4.6-8.8-2.2-1.8-5-2.4-8.2-3.1 3.5-1 6.2-1.8 8.1-3.8 1.8-2 2.3-5.1 2.4-10Z"/>
+                        </svg>
+                    </span>
+                    {{-- Três faíscas à volta, nas cores da casa, cada uma
+                         com o seu atraso: acendem à vez, como luzes de
+                         Natal, e nunca estão todas acesas ao mesmo tempo. --}}
+                    <span class="absolute -right-2.5 -top-0.5 block w-3 motion-safe:animate-faisca">
+                        <svg class="w-full -rotate-6" viewBox="0 0 24 24" fill="#91be4a">
+                            <path d="M12 0c1 6.4 4.6 10 11 11-6.4 1-10 4.6-11 11-1-6.4-4.6-10-11-11 6.4-1 10-4.6 11-11Z"/>
+                        </svg>
+                    </span>
+                    <span class="absolute -right-4 top-4 block w-2 motion-safe:animate-faisca [animation-delay:700ms]">
+                        <svg class="w-full rotate-12" viewBox="0 0 24 24" fill="#e8b53f">
+                            <path d="M12 0c1 6.4 4.6 10 11 11-6.4 1-10 4.6-11 11-1-6.4-4.6-10-11-11 6.4-1 10-4.6 11-11Z"/>
+                        </svg>
+                    </span>
+                    <span class="absolute -left-3 top-0 block w-2 motion-safe:animate-faisca [animation-delay:1400ms]">
+                        <svg class="w-full -rotate-12" viewBox="0 0 24 24" fill="#0083b3">
+                            <path d="M12 0c1 6.4 4.6 10 11 11-6.4 1-10 4.6-11 11-1-6.4-4.6-10-11-11 6.4-1 10-4.6 11-11Z"/>
+                        </svg>
+                    </span>
                 </span>
             @endif
         </a>

@@ -28,9 +28,33 @@ export default {
                 route: {
                     to: { strokeDashoffset: '-24' },
                 },
+                // A estrela de Natal do menu: cresce, acende e ganha um
+                // halo dourado, depois recolhe. Nunca se apaga de todo —
+                // o que pisca à volta dela são as faíscas.
+                brilho: {
+                    '0%, 100%': {
+                        opacity: '.6',
+                        transform: 'scale(.85)',
+                        filter: 'drop-shadow(0 0 0 rgba(232,181,63,0))',
+                    },
+                    '50%': {
+                        opacity: '1',
+                        transform: 'scale(1.18)',
+                        filter: 'drop-shadow(0 0 7px rgba(232,181,63,.9))',
+                    },
+                },
+                // As faíscas aparecem e somem: um lampejo curto e um
+                // descanso longo. Com atrasos diferentes, nunca piscam
+                // ao mesmo tempo.
+                faisca: {
+                    '0%, 70%, 100%': { opacity: '0', transform: 'scale(.4)' },
+                    '35%': { opacity: '1', transform: 'scale(1.1)' },
+                },
             },
             animation: {
                 route: 'route 2.4s linear infinite',
+                brilho: 'brilho 1.9s ease-in-out infinite',
+                faisca: 'faisca 2.3s ease-in-out infinite',
             },
         },
     },
