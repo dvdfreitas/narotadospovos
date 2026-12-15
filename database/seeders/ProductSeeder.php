@@ -73,7 +73,7 @@ class ProductSeeder extends Seeder
                 ."Com o seu donativo, ajuda-nos a comprar um cabaz com sabão para lavar a roupa à mão, detergente lava-tudo e lixívia para a limpeza dos espaços.\n\n"
                 .'O seu donativo ajuda-nos a criar um ambiente mais limpo, seguro e acolhedor para todos!',
                 [
-                    ['1 cabaz', 1, '30.00', 'Sabão para lavar a roupa à mão, detergente lava-tudo e lixívia.'],
+                    ['1 cabaz', 1, '10.00', 'Sabão para lavar a roupa à mão, detergente lava-tudo e lixívia.'],
                 ],
             ],
 
